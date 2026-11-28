@@ -14,6 +14,7 @@
     <string name="header_title">iEMS Solution</string>
     <string name="header_subtitle">Manufacturing Execution</string>
     <string name="dashboard_title">iEMS Solution</string>
+    <string name="welcome_header_format">Welcome, %1$s</string>
     <string name="smt_production">SMT Production</string>
     <string name="smt_production_desc">Surface Mount Technology Line</string>
     <string name="mi_production">MI Production</string>
@@ -23,14 +24,14 @@
     <!-- Additional Module Strings -->
     <string name="rm_rack_title">RM Rack Mapping</string>
     <string name="rm_rack_desc">Raw Material Rack Mapping</string>
-    <string name="iqc_inspection_title">IQC Inspection</string>
-    <string name="iqc_inspection_desc">Incoming Quality Control</string>
+    <string name="iqc_inspection_title">IQC Rejection</string>
+    <string name="iqc_inspection_desc">IQC Rejection Entry</string>
     <string name="fg_bin_title">FG Bin Mapping</string>
     <string name="fg_bin_desc">Finished Goods Bin Mapping</string>
 
     <!-- IQC Module Strings -->
-    <string name="iqc_title">IQC Inspection</string>
-    <string name="iqc_subtitle">Incoming Quality Check</string>
+    <string name="iqc_title">IQC Rejection</string>
+    <string name="iqc_subtitle">IQC Rejection Entry</string>
     <string name="scan_hint">Scan Barcode / Material Data</string>
     <string name="scanned_details_title">Inspection Result</string>
     <string name="scanned_data_format">Scanned Data: %1$s</string>
@@ -41,4 +42,10 @@
     <string name="item_name_label">Item Name:</string>
     <string name="no_rejection_data">No Rejection Data</string>
     <string name="rejected_qty_format">Rejected Qty: %1$s</string>
+    <string name="tap_to_select">Tap to Select</string>
+    <string name="select_serialization_type">Select Type</string>
+    <string name="serialized">Serialized</string>
+    <string name="non_serialized">Non-Serialized</string>
+    <string name="serial_header_format">Scan Serial Numbers (Required: %1$d):</string>
+    <string name="scan_serials_hint">Scan Serial Numbers (1 per line)</string>
 </resources>

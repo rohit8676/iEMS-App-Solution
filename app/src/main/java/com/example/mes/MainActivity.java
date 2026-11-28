@@ -2,11 +2,18 @@ package com.example.mes;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
 
+import com.example.mes.api.login.UserSession;
 import com.example.mes.components.CustomDataCard;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public class MainActivity extends BaseActivity {
 
+    private TextView tvHeaderTitle;
+    private ImageView ivHeaderProfile;
     private CustomDataCard cardSmtProduction;
     private CustomDataCard cardMiProduction;
     private CustomDataCard cardRmRack;
@@ -23,14 +30,24 @@ public class MainActivity extends BaseActivity {
     }
 
     private void initViews() {
+        tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
+        ivHeaderProfile = findViewById(R.id.ivHeaderProfile);
         cardSmtProduction = findViewById(R.id.cardSmtProduction);
         cardMiProduction = findViewById(R.id.cardMiProduction);
         cardRmRack = findViewById(R.id.cardRmRack);
         cardIqcInspection = findViewById(R.id.cardIqcInspection);
         cardFgBin = findViewById(R.id.cardFgBin);
+
+        if (tvHeaderTitle != null) {
+            tvHeaderTitle.setText(R.string.dashboard_title);
+        }
     }
 
     private void setupListeners() {
+        if (ivHeaderProfile != null) {
+            ivHeaderProfile.setOnClickListener(v -> showUserProfileDialog());
+        }
+
         if (cardSmtProduction != null) {
             cardSmtProduction.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, SMT.class);
@@ -65,5 +82,28 @@ public class MainActivity extends BaseActivity {
                 startActivity(intent);
             });
         }
+    }
+
+    private void showUserProfileDialog() {
+        String name = UserSession.getUserName(this);
+        String username = UserSession.getUsername(this);
+        String role = UserSession.getUserRole(this);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("User Profile")
+                .setMessage("Name: " + name + "\nUsername: " + username + "\nRole: " + role)
+                .setPositiveButton("Logout", (dialog, which) -> performLogout())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void performLogout() {
+        UserSession.clearSession(this);
+        Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show();
+
+        Intent intent = new Intent(MainActivity.this, Login.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 }

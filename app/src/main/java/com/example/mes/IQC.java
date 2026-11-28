@@ -15,13 +15,18 @@ import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 
-import com.example.mes.api.IqcApi;
+import com.example.mes.api.iqc.IqcApi;
 import com.example.mes.components.CustomButton;
+import com.example.mes.components.CustomOptionPopup;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class IQC extends BaseActivity {
 
@@ -140,9 +145,16 @@ public class IQC extends BaseActivity {
         for (IqcApi.IqcItem item : items) {
             View cardView = LayoutInflater.from(this).inflate(R.layout.item_iqc_card, containerIqcItems, false);
 
+            MaterialCardView cardIqcItem = cardView.findViewById(R.id.cardIqcItem);
+            TextView tvSelectionBadge = cardView.findViewById(R.id.tvSelectionBadge);
             TextView tvItemCode = cardView.findViewById(R.id.tvItemCode);
             TextView tvItemName = cardView.findViewById(R.id.tvItemName);
             TextView tvRejectionStatus = cardView.findViewById(R.id.tvRejectionStatus);
+
+            View layoutSerialInputs = cardView.findViewById(R.id.layoutSerialInputs);
+            TextView tvSerialHeader = cardView.findViewById(R.id.tvSerialHeader);
+            TextInputLayout tilSerialTextArea = cardView.findViewById(R.id.tilSerialTextArea);
+            TextInputEditText etSerialTextArea = cardView.findViewById(R.id.etSerialTextArea);
 
             if (tvItemCode != null) {
                 tvItemCode.setText(item.getItemCode());
@@ -156,6 +168,122 @@ public class IQC extends BaseActivity {
                 tvRejectionStatus.setText(item.getRejectionMessage());
                 tvRejectionStatus.setTextColor(ContextCompat.getColor(this, R.color.error));
             }
+
+            cardView.setTag(item);
+
+            final int requiredCount = Math.max(1, (int) Math.ceil(item.getRejectedQty()));
+            final boolean[] isFormatting = {false};
+
+            // Attach TextWatcher to Multiline Serial Area for Duplicate & Max Quantity Restriction
+            if (etSerialTextArea != null) {
+                etSerialTextArea.addTextChangedListener(new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        if (isFormatting[0]) return;
+
+                        String raw = s != null ? s.toString() : "";
+                        String[] lines = raw.split("\\r?\\n");
+
+                        List<String> validSerials = new ArrayList<>();
+                        Set<String> uniqueSerials = new HashSet<>();
+                        String duplicateFound = null;
+                        boolean quantityExceeded = false;
+
+                        for (String l : lines) {
+                            String trimmed = l.trim();
+                            if (!trimmed.isEmpty()) {
+                                String lower = trimmed.toLowerCase();
+                                if (uniqueSerials.contains(lower)) {
+                                    duplicateFound = trimmed;
+                                } else if (validSerials.size() >= requiredCount) {
+                                    quantityExceeded = true;
+                                } else {
+                                    uniqueSerials.add(lower);
+                                    validSerials.add(trimmed);
+                                }
+                            }
+                        }
+
+                        // If a duplicate or excess scan is detected, rewrite clean text area
+                        if (duplicateFound != null || quantityExceeded) {
+                            isFormatting[0] = true;
+
+                            StringBuilder sb = new StringBuilder();
+                            for (String serial : validSerials) {
+                                sb.append(serial).append("\n");
+                            }
+
+                            etSerialTextArea.setText(sb.toString());
+                            etSerialTextArea.setSelection(sb.length());
+                            isFormatting[0] = false;
+
+                            if (duplicateFound != null) {
+                                Toast.makeText(IQC.this, "Duplicate Serial: '" + duplicateFound + "' already scanned!", Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(IQC.this, "Cannot scan more than " + requiredCount + " serial numbers!", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+
+                        int currentCount = validSerials.size();
+
+                        if (tvSerialHeader != null) {
+                            tvSerialHeader.setText("Scan Serial Numbers (" + currentCount + " / " + requiredCount + " scanned):");
+                        }
+
+                        if (tilSerialTextArea != null) {
+                            tilSerialTextArea.setError(null);
+                        }
+
+                        // Auto-scroll text area to show the latest scanned line
+                        etSerialTextArea.post(() -> {
+                            if (etSerialTextArea.getLayout() != null) {
+                                int scrollAmount = etSerialTextArea.getLayout().getLineTop(etSerialTextArea.getLineCount()) - etSerialTextArea.getHeight();
+                                if (scrollAmount > 0) {
+                                    etSerialTextArea.scrollTo(0, scrollAmount);
+                                }
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
+            }
+
+            // Handle Card Selection via Popup
+            cardIqcItem.setOnClickListener(v -> new CustomOptionPopup(IQC.this)
+                    .setTitle(getString(R.string.select_serialization_type))
+                    .addOption(R.drawable.ic_person, getString(R.string.serialized))
+                    .addOption(R.drawable.ic_person, getString(R.string.non_serialized))
+                    .setOnOptionSelectedListener((index, optionItem) -> {
+                        boolean isSerialized = (index == 0);
+                        item.setSelected(true);
+                        item.setSerialized(isSerialized);
+
+                        cardIqcItem.setStrokeColor(ContextCompat.getColor(IQC.this, R.color.primary));
+                        cardIqcItem.setStrokeWidth(dpToPx(2));
+
+                        if (tvSelectionBadge != null) {
+                            tvSelectionBadge.setText(isSerialized ? R.string.serialized : R.string.non_serialized);
+                            tvSelectionBadge.setTextColor(ContextCompat.getColor(IQC.this, R.color.primary));
+                        }
+
+                        if (layoutSerialInputs != null) {
+                            layoutSerialInputs.setVisibility(isSerialized ? View.VISIBLE : View.GONE);
+                        }
+
+                        if (isSerialized && etSerialTextArea != null) {
+                            etSerialTextArea.requestFocus();
+                            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                            if (imm != null) {
+                                imm.showSoftInput(etSerialTextArea, 0);
+                            }
+                        }
+                    })
+                    .show());
 
             containerIqcItems.addView(cardView);
         }
@@ -183,6 +311,60 @@ public class IQC extends BaseActivity {
                 tilScanInput.setError(getString(R.string.error_empty_scan));
             }
             return;
+        }
+
+        // Validate Selected Cards and Multiline Serial Numbers
+        if (containerIqcItems != null && containerIqcItems.getChildCount() > 0) {
+            boolean anySelected = false;
+
+            for (int i = 0; i < containerIqcItems.getChildCount(); i++) {
+                View cardView = containerIqcItems.getChildAt(i);
+                IqcApi.IqcItem item = (IqcApi.IqcItem) cardView.getTag();
+                TextInputLayout tilSerialTextArea = cardView.findViewById(R.id.tilSerialTextArea);
+                TextInputEditText etSerialTextArea = cardView.findViewById(R.id.etSerialTextArea);
+
+                if (item != null && item.isSelected()) {
+                    anySelected = true;
+
+                    // If marked as Serialized, validate serial numbers in text area
+                    if (item.isSerialized() && etSerialTextArea != null && tilSerialTextArea != null) {
+                        int requiredCount = Math.max(1, (int) Math.ceil(item.getRejectedQty()));
+
+                        String raw = etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "";
+                        String[] lines = raw.split("\\r?\\n");
+                        List<String> validSerials = new ArrayList<>();
+                        for (String l : lines) {
+                            if (!l.trim().isEmpty()) {
+                                validSerials.add(l.trim());
+                            }
+                        }
+
+                        int enteredCount = validSerials.size();
+
+                        if (enteredCount < requiredCount) {
+                            Toast.makeText(this, "Item " + item.getItemCode() + ": Required " + requiredCount + " serial numbers, but scanned " + enteredCount + ". Please scan all " + requiredCount + " serials.", Toast.LENGTH_LONG).show();
+                            tilSerialTextArea.setError("Requires " + requiredCount + " serial numbers. Currently: " + enteredCount);
+                            etSerialTextArea.requestFocus();
+                            return; // Restrict submission!
+                        }
+
+                        if (enteredCount > requiredCount) {
+                            Toast.makeText(this, "Item " + item.getItemCode() + ": Exceeded required quantity (" + requiredCount + "). Please remove extra serial numbers.", Toast.LENGTH_LONG).show();
+                            tilSerialTextArea.setError("Exceeded required quantity of " + requiredCount);
+                            etSerialTextArea.requestFocus();
+                            return; // Restrict submission!
+                        }
+
+                        // Save valid serial numbers into item model
+                        item.setSerialNumbers(validSerials);
+                    }
+                }
+            }
+
+            if (!anySelected) {
+                Toast.makeText(this, "Please select at least one item card.", Toast.LENGTH_SHORT).show();
+                return;
+            }
         }
 
         if (btnSubmit != null) {
@@ -217,5 +399,9 @@ public class IQC extends BaseActivity {
                 imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
             }
         }
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 }

@@ -1,4 +1,6 @@
-package com.example.mes.api;
+package com.example.mes.api.iqc;
+
+import com.example.mes.api.DatabaseConnection;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -33,6 +35,9 @@ public class IqcApi {
         private final String itemName;
         private final double rejectedQty;
         private final String rejectionMessage;
+        private boolean isSelected = false;
+        private boolean isSerialized = false;
+        private List<String> serialNumbers = new ArrayList<>();
 
         public IqcItem(
                 String itemCode,
@@ -63,6 +68,30 @@ public class IqcApi {
         public String getRejectionMessage() {
             return rejectionMessage != null
                     ? rejectionMessage : "No Rejection Data";
+        }
+
+        public boolean isSelected() {
+            return isSelected;
+        }
+
+        public void setSelected(boolean selected) {
+            isSelected = selected;
+        }
+
+        public boolean isSerialized() {
+            return isSerialized;
+        }
+
+        public void setSerialized(boolean serialized) {
+            isSerialized = serialized;
+        }
+
+        public List<String> getSerialNumbers() {
+            return serialNumbers;
+        }
+
+        public void setSerialNumbers(List<String> serialNumbers) {
+            this.serialNumbers = serialNumbers;
         }
     }
 

@@ -14,7 +14,8 @@ import android.widget.Toast;
 
 import androidx.core.widget.NestedScrollView;
 
-import com.example.mes.api.DatabaseHelper;
+import com.example.mes.api.login.LoginApi;
+import com.example.mes.api.login.UserSession;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -32,6 +33,15 @@ public class Login extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Check if user session is active
+        if (UserSession.isLoggedIn(this)) {
+            Intent intent = new Intent(Login.this, MainActivity.class);
+            startActivity(intent);
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_login);
 
         initViews();
@@ -128,11 +138,15 @@ public class Login extends BaseActivity {
         // Show loading state
         setLoading(true);
 
-        // Validate user login with MS SQL Server database iEMS (192.168.1.22:1433)
-        DatabaseHelper.validateLogin(usernameOrEmail, password, new DatabaseHelper.AuthCallback() {
+        // Validate user login via LoginApi in com.example.mes.api.login subfolder
+        LoginApi.validateLogin(usernameOrEmail, password, new LoginApi.AuthCallback() {
             @Override
             public void onSuccess(String username, String role, String name) {
                 setLoading(false);
+
+                // Save session
+                UserSession.saveUserSession(Login.this, username, name, role);
+
                 Toast.makeText(Login.this, "Welcome " + name + " (" + role + ")", Toast.LENGTH_SHORT).show();
 
                 Intent intent = new Intent(Login.this, MainActivity.class);
