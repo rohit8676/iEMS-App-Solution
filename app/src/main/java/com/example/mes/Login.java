@@ -7,9 +7,12 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Patterns;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ProgressBar;
 import android.widget.Toast;
+
+import androidx.core.widget.NestedScrollView;
 
 import com.example.mes.api.DatabaseHelper;
 import com.google.android.material.button.MaterialButton;
@@ -18,6 +21,7 @@ import com.google.android.material.textfield.TextInputLayout;
 
 public class Login extends BaseActivity {
 
+    private NestedScrollView mainScrollView;
     private TextInputLayout tilUsernameOrEmail;
     private TextInputLayout tilPassword;
     private TextInputEditText etUsernameOrEmail;
@@ -35,6 +39,7 @@ public class Login extends BaseActivity {
     }
 
     private void initViews() {
+        mainScrollView = findViewById(R.id.main);
         tilUsernameOrEmail = findViewById(R.id.tilUsernameOrEmail);
         tilPassword = findViewById(R.id.tilPassword);
         etUsernameOrEmail = findViewById(R.id.etUsernameOrEmail);
@@ -59,8 +64,31 @@ public class Login extends BaseActivity {
             public void afterTextChanged(Editable s) {}
         };
 
-        if (etUsernameOrEmail != null) etUsernameOrEmail.addTextChangedListener(clearErrorTextWatcher);
-        if (etPassword != null) etPassword.addTextChangedListener(clearErrorTextWatcher);
+        if (etUsernameOrEmail != null) {
+            etUsernameOrEmail.addTextChangedListener(clearErrorTextWatcher);
+            etUsernameOrEmail.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus && mainScrollView != null) {
+                    mainScrollView.postDelayed(() -> mainScrollView.smoothScrollTo(0, tilUsernameOrEmail.getTop()), 100);
+                }
+            });
+        }
+
+        if (etPassword != null) {
+            etPassword.addTextChangedListener(clearErrorTextWatcher);
+            etPassword.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus && mainScrollView != null) {
+                    mainScrollView.postDelayed(() -> mainScrollView.smoothScrollTo(0, tilPassword.getTop()), 100);
+                }
+            });
+
+            etPassword.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    performLogin();
+                    return true;
+                }
+                return false;
+            });
+        }
 
         if (btnLogin != null) {
             btnLogin.setOnClickListener(v -> performLogin());

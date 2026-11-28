@@ -1,4 +1,3 @@
-
 package com.example.mes.api;
 
 import android.os.Handler;
@@ -145,8 +144,7 @@ public class IqcApi {
                             "LEFT JOIN [iEMS].[dbo].[ve_iqc_items] d " +
                             "ON i.id = d.iqc_id " +
 
-                            "WHERE i.iqc_no = ? " +
-                            "OR i.inward_no = ? " +
+                            "WHERE (i.iqc_no = ? OR i.inward_no = ?) " +
 
                             "ORDER BY i.id, d.id";
 
@@ -258,27 +256,39 @@ public class IqcApi {
                             }
 
                             // ==========================================
-                            // ADD ALL ITEMS
-                            // Do NOT filter rejected_qty
+                            // FILTER AND LOAD ONLY REJECTED ITEMS
                             // ==========================================
 
-                            itemList.add(
-                                    new IqcItem(
-                                            itemCode,
-                                            itemName,
-                                            rejectedQty,
-                                            rejectionMessage
-                                    )
-                            );
+                            if (rejectedQty > 0) {
 
-                            Log.d(TAG,
-                                    "Item Loaded: "
-                                            + itemCode
-                                            + " | "
-                                            + itemName
-                                            + " | Rejected: "
-                                            + rejectedQty
-                            );
+                                itemList.add(
+                                        new IqcItem(
+                                                itemCode,
+                                                itemName,
+                                                rejectedQty,
+                                                rejectionMessage
+                                        )
+                                );
+
+                                Log.d(TAG,
+                                        "Rejected Item Loaded: "
+                                                + itemCode
+                                                + " | "
+                                                + itemName
+                                                + " | Rejected: "
+                                                + rejectedQty
+                                );
+
+                            } else {
+
+                                Log.d(TAG,
+                                        "Skipping non-rejected item: "
+                                                + itemCode
+                                                + " (Rejected Qty: "
+                                                + rejectedQty
+                                                + ")"
+                                );
+                            }
                         }
                     }
                 }
@@ -299,14 +309,14 @@ public class IqcApi {
 
                     postFailure(
                             callback,
-                            "Inspection found, but no items available for: "
+                            "No Rejection Data found for: "
                                     + cleanNumber
                     );
 
                 } else {
 
                     Log.d(TAG,
-                            "Total Items Loaded: "
+                            "Total Rejected Items Loaded: "
                                     + itemList.size()
                     );
 

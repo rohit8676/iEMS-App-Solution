@@ -12,19 +12,18 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="28dp">
+        android:padding="24dp">
 
         <ImageView
             android:id="@+id/ivLogo"
             android:layout_width="80dp"
             android:layout_height="80dp"
+            android:layout_marginTop="24dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_mes_logo"
-            app:layout_constraintBottom_toTopOf="@id/tvWelcome"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintVertical_chainStyle="packed" />
+            app:layout_constraintTop_toTopOf="parent" />
 
         <TextView
             android:id="@+id/tvWelcome"
@@ -36,7 +35,6 @@
             android:textColor="@color/text_primary"
             android:textSize="28sp"
             android:textStyle="bold"
-            app:layout_constraintBottom_toTopOf="@id/tvSubtitle"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/ivLogo" />
@@ -50,7 +48,6 @@
             android:text="@string/login_subtitle"
             android:textColor="@color/text_secondary"
             android:textSize="14sp"
-            app:layout_constraintBottom_toTopOf="@id/tilUsernameOrEmail"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvWelcome" />
@@ -70,7 +67,6 @@
             app:boxStrokeWidth="1.5dp"
             app:errorEnabled="true"
             app:hintTextColor="@color/primary"
-            app:layout_constraintBottom_toTopOf="@id/tilPassword"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvSubtitle"
@@ -81,6 +77,7 @@
                 android:id="@+id/etUsernameOrEmail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:imeOptions="actionNext"
                 android:inputType="textEmailAddress"
                 android:maxLines="1"
                 android:textColor="@color/text_primary"
@@ -104,7 +101,6 @@
             app:endIconTint="@color/text_secondary"
             app:errorEnabled="true"
             app:hintTextColor="@color/primary"
-            app:layout_constraintBottom_toTopOf="@id/btnLogin"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tilUsernameOrEmail"
@@ -115,6 +111,7 @@
                 android:id="@+id/etPassword"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:imeOptions="actionDone"
                 android:inputType="textPassword"
                 android:maxLines="1"
                 android:textColor="@color/text_primary"
@@ -126,6 +123,7 @@
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_marginTop="28dp"
+            android:layout_marginBottom="24dp"
             android:backgroundTint="@color/primary"
             android:text="@string/login_button"
             android:textColor="@color/white"
@@ -136,7 +134,8 @@
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tilPassword" />
+            app:layout_constraintTop_toBottomOf="@id/tilPassword"
+            app:layout_constraintVertical_bias="0.0" />
 
         <ProgressBar
             android:id="@+id/progressBar"
