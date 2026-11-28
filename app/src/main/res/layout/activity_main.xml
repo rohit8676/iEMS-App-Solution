@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background"
+    android:fillViewport="true"
+    tools:context=".MainActivity">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <!-- Header Bar: Only "Production Lines" text and User Icon -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardHeader"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="@color/white"
+            app:cardCornerRadius="0dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@color/card_stroke"
+            app:strokeWidth="1dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="14dp">
+
+                <TextView
+                    android:id="@+id/tvHeaderTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/dashboard_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toStartOf="@id/ivHeaderProfile"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <ImageView
+                    android:id="@+id/ivHeaderProfile"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/ic_person"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:tint="@color/primary" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:padding="16dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/cardHeader">
+
+            <!-- Row 1: SMT Production & MI Production -->
+            <com.example.mes.components.CustomDataCard
+                android:id="@+id/cardSmtProduction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                app:cardBackgroundColor="@color/smt_card_bg"
+                app:cardTitle="@string/smt_production"
+                app:cardTitleTextColor="@color/smt_text_title"
+                app:cardValue="@string/smt_production_desc"
+                app:cardValueTextColor="@color/smt_text_value"
+                app:strokeColor="@color/smt_card_stroke"
+                app:layout_constraintEnd_toStartOf="@id/cardMiProduction"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <com.example.mes.components.CustomDataCard
+                android:id="@+id/cardMiProduction"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="6dp"
+                app:cardBackgroundColor="@color/mi_card_bg"
+                app:cardTitle="@string/mi_production"
+                app:cardTitleTextColor="@color/mi_text_title"
+                app:cardValue="@string/mi_production_desc"
+                app:cardValueTextColor="@color/mi_text_value"
+                app:strokeColor="@color/mi_card_stroke"
+                app:layout_constraintBottom_toBottomOf="@id/cardSmtProduction"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@id/cardSmtProduction"
+                app:layout_constraintTop_toTopOf="@id/cardSmtProduction" />
+
+            <!-- Row 2: RM Rack Mapping & IQC Inspection -->
+            <com.example.mes.components.CustomDataCard
+                android:id="@+id/cardRmRack"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="6dp"
+                app:cardBackgroundColor="@color/rm_card_bg"
+                app:cardTitle="@string/rm_rack_title"
+                app:cardTitleTextColor="@color/rm_text_title"
+                app:cardValue="@string/rm_rack_desc"
+                app:cardValueTextColor="@color/rm_text_value"
+                app:strokeColor="@color/rm_card_stroke"
+                app:layout_constraintEnd_toStartOf="@id/cardIqcInspection"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/cardSmtProduction" />
+
+            <com.example.mes.components.CustomDataCard
+                android:id="@+id/cardIqcInspection"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="6dp"
+                app:cardBackgroundColor="@color/iqc_card_bg"
+                app:cardTitle="@string/iqc_inspection_title"
+                app:cardTitleTextColor="@color/iqc_text_title"
+                app:cardValue="@string/iqc_inspection_desc"
+                app:cardValueTextColor="@color/iqc_text_value"
+                app:strokeColor="@color/iqc_card_stroke"
+                app:layout_constraintBottom_toBottomOf="@id/cardRmRack"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@id/cardRmRack"
+                app:layout_constraintTop_toTopOf="@id/cardRmRack" />
+
+            <!-- Row 3: FG Bin Mapping -->
+            <com.example.mes.components.CustomDataCard
+                android:id="@+id/cardFgBin"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="6dp"
+                app:cardBackgroundColor="@color/fg_card_bg"
+                app:cardTitle="@string/fg_bin_title"
+                app:cardTitleTextColor="@color/fg_text_title"
+                app:cardValue="@string/fg_bin_desc"
+                app:cardValueTextColor="@color/fg_text_value"
+                app:strokeColor="@color/fg_card_stroke"
+                app:layout_constraintEnd_toStartOf="@id/spaceEmpty"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/cardRmRack" />
+
+            <Space
+                android:id="@+id/spaceEmpty"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="6dp"
+                app:layout_constraintBottom_toBottomOf="@id/cardFgBin"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@id/cardFgBin"
+                app:layout_constraintTop_toTopOf="@id/cardFgBin" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</androidx.core.widget.NestedScrollView>

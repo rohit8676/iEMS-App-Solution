@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="CustomDataCard">
+        <attr name="cardTitle" format="string" />
+        <attr name="cardValue" format="string" />
+        <attr name="cardTitleTextColor" format="color" />
+        <attr name="cardValueTextColor" format="color" />
+        <attr name="cardStatusText" format="string" />
+        <attr name="cardIcon" format="reference" />
+    </declare-styleable>
+</resources>

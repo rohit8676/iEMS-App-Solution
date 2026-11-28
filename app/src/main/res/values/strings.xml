@@ -1,0 +1,40 @@
+<resources>
+    <string name="app_name">iEMS</string>
+    <string name="welcome_title">Welcome Back</string>
+    <string name="login_subtitle">Sign in to your account to continue</string>
+    <string name="username_or_email_hint">Email or Username</string>
+    <string name="password_hint">Password</string>
+    <string name="login_button">Sign In</string>
+    <string name="error_empty_username_or_email">Please enter an email address or username</string>
+    <string name="error_invalid_username_or_email">Please enter a valid email address or username</string>
+    <string name="error_empty_password">Please enter your password</string>
+    <string name="error_short_password">Password must be at least 6 characters</string>
+    <string name="login_success">Signed in successfully!</string>
+
+    <string name="header_title">iEMS Solution</string>
+    <string name="header_subtitle">Manufacturing Execution</string>
+    <string name="dashboard_title">iEMS Solution</string>
+    <string name="smt_production">SMT Production</string>
+    <string name="smt_production_desc">Surface Mount Technology Line</string>
+    <string name="mi_production">MI Production</string>
+    <string name="mi_production_desc">Manual Insertion Line</string>
+    <string name="status_active">Active</string>
+
+    <!-- Additional Module Strings -->
+    <string name="rm_rack_title">RM Rack Mapping</string>
+    <string name="rm_rack_desc">Raw Material Rack Mapping</string>
+    <string name="iqc_inspection_title">IQC Inspection</string>
+    <string name="iqc_inspection_desc">Incoming Quality Control</string>
+    <string name="fg_bin_title">FG Bin Mapping</string>
+    <string name="fg_bin_desc">Finished Goods Bin Mapping</string>
+
+    <!-- IQC Module Strings -->
+    <string name="iqc_title">IQC Inspection</string>
+    <string name="iqc_subtitle">Incoming Quality Check</string>
+    <string name="scan_hint">Scan Barcode / Material Data</string>
+    <string name="scanned_details_title">Inspection Result</string>
+    <string name="scanned_data_format">Scanned Data: %1$s</string>
+    <string name="submit_inspection">Submit Inspection</string>
+    <string name="clear_scan">Clear</string>
+    <string name="error_empty_scan">Please scan or enter barcode data</string>
+</resources>

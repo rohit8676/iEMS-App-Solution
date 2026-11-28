@@ -1,0 +1,132 @@
+package com.example.mes.components;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.Window;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+
+import com.example.mes.R;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class CustomOptionPopup {
+
+    public static class OptionItem {
+        private final int iconResId;
+        private final String title;
+
+        public OptionItem(int iconResId, String title) {
+            this.iconResId = iconResId;
+            this.title = title;
+        }
+
+        public int getIconResId() {
+            return iconResId;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+    }
+
+    public interface OnOptionSelectedListener {
+        void onOptionSelected(int index, OptionItem optionItem);
+    }
+
+    private final Context context;
+    private String popupTitle = "Select Option";
+    private final List<OptionItem> options = new ArrayList<>();
+    private OnOptionSelectedListener listener;
+
+    public CustomOptionPopup(@NonNull Context context) {
+        this.context = context;
+    }
+
+    public CustomOptionPopup setTitle(String title) {
+        this.popupTitle = title;
+        return this;
+    }
+
+    public CustomOptionPopup addOption(int iconResId, String title) {
+        options.add(new OptionItem(iconResId, title));
+        return this;
+    }
+
+    public CustomOptionPopup addOption(String title) {
+        options.add(new OptionItem(R.drawable.ic_person, title));
+        return this;
+    }
+
+    public CustomOptionPopup setOnOptionSelectedListener(OnOptionSelectedListener listener) {
+        this.listener = listener;
+        return this;
+    }
+
+    public void show() {
+        Dialog dialog = new Dialog(context);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        View view = LayoutInflater.from(context).inflate(R.layout.dialog_custom_option_popup, null);
+        dialog.setContentView(view);
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+        }
+
+        TextView tvTitle = view.findViewById(R.id.tvPopupTitle);
+        LinearLayout container = view.findViewById(R.id.containerOptions);
+
+        if (tvTitle != null) {
+            tvTitle.setText(popupTitle);
+        }
+
+        if (container != null) {
+            container.removeAllViews();
+            for (int i = 0; i < options.size(); i++) {
+                final int index = i;
+                final OptionItem item = options.get(i);
+
+                View itemView = LayoutInflater.from(context).inflate(R.layout.item_custom_option, container, false);
+                ImageView ivIcon = itemView.findViewById(R.id.ivOptionIcon);
+                TextView tvTitleItem = itemView.findViewById(R.id.tvOptionTitle);
+
+                if (ivIcon != null) {
+                    if (item.getIconResId() != 0) {
+                        ivIcon.setImageResource(item.getIconResId());
+                        ivIcon.setVisibility(View.VISIBLE);
+                    } else {
+                        ivIcon.setVisibility(View.GONE);
+                    }
+                }
+
+                if (tvTitleItem != null) {
+                    tvTitleItem.setText(item.getTitle());
+                }
+
+                itemView.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    if (listener != null) {
+                        listener.onOptionSelected(index, item);
+                    }
+                });
+
+                container.addView(itemView);
+            }
+        }
+
+        dialog.show();
+    }
+}
