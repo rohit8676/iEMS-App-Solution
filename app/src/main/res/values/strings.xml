@@ -37,4 +37,8 @@
     <string name="submit_inspection">Submit Inspection</string>
     <string name="clear_scan">Clear</string>
     <string name="error_empty_scan">Please scan or enter barcode data</string>
+    <string name="item_code_label">Item Code:</string>
+    <string name="item_name_label">Item Name:</string>
+    <string name="no_rejection_data">No Rejection Data</string>
+    <string name="rejected_qty_format">Rejected Qty: %1$s</string>
 </resources>
