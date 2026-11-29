@@ -11,6 +11,8 @@
     <string name="error_short_password">Password must be at least 6 characters</string>
     <string name="login_success">Signed in successfully!</string>
 
+
+    <!-- Module Strings -->
     <string name="header_title">iEMS Solution</string>
     <string name="header_subtitle">Manufacturing Execution</string>
     <string name="dashboard_title">iEMS Solution</string>
@@ -20,8 +22,6 @@
     <string name="mi_production">MI Production</string>
     <string name="mi_production_desc">Manual Insertion Line</string>
     <string name="status_active">Active</string>
-
-    <!-- Additional Module Strings -->
     <string name="rm_rack_title">RM Rack Mapping</string>
     <string name="rm_rack_desc">Raw Material Rack Mapping</string>
     <string name="iqc_inspection_title">IQC Rejection</string>
@@ -40,7 +40,7 @@
     <string name="error_empty_scan">Please scan or enter barcode data</string>
     <string name="item_code_label">Item Code:</string>
     <string name="item_name_label">Item Name:</string>
-    <string name="no_rejection_data">No Rejection Data</string>
+    <string name="no_rejection_data">Data N/A</string>
     <string name="rejected_qty_format">Rejected Qty: %1$s</string>
     <string name="tap_to_select">Tap to Select</string>
     <string name="select_serialization_type">Select Type</string>
@@ -48,4 +48,22 @@
     <string name="non_serialized">Non-Serialized</string>
     <string name="serial_header_format">Scan Serial Numbers (Required: %1$d):</string>
     <string name="scan_serials_hint">Scan Serial Numbers (1 per line)</string>
+
+    <!-- RM Mapping Module String -->
+    <string name="rm_title">RM Rack Mapping</string>
+    <string name="rm_subtitle">Raw Material Rack Mapping</string>
+
+
+    <!-- FG Bin Module String -->
+    <string name="fg_title">RM Rack Mapping</string>
+    <string name="fg_subtitle">Raw Material Rack Mapping</string>
+
+    <!-- SMT Module String -->
+    <string name="smt_title">RM Rack Mapping</string>
+    <string name="smt_subtitle">Raw Material Rack Mapping</string>
+
+    <!-- MI Module String -->
+    <string name="mi_title">RM Rack Mapping</string>
+    <string name="mi_subtitle">Raw Material Rack Mapping</string>
+
 </resources>

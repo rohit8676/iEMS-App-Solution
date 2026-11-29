@@ -375,7 +375,7 @@ public class IQC extends BaseActivity {
             if (btnSubmit != null) {
                 btnSubmit.setLoading(false);
             }
-            Toast.makeText(IQC.this, "IQC Inspection Submitted Successfully!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(IQC.this, "IQC Rejection Data Saved Successfully!", Toast.LENGTH_SHORT).show();
             clearInput();
         }, 1000);
     }
