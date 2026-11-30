@@ -35,7 +35,7 @@
     <string name="scan_hint">Scan Barcode / Material Data</string>
     <string name="scanned_details_title">Inspection Result</string>
     <string name="scanned_data_format">Scanned Data: %1$s</string>
-    <string name="submit_inspection">Submit Inspection</string>
+    <string name="submit_inspection">Submit</string>
     <string name="clear_scan">Clear</string>
     <string name="error_empty_scan">Please scan or enter barcode data</string>
     <string name="item_code_label">Item Code:</string>

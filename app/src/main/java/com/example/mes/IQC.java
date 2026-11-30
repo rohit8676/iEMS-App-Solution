@@ -16,6 +16,8 @@ import android.widget.Toast;
 import androidx.core.content.ContextCompat;
 
 import com.example.mes.api.iqc.IqcApi;
+import com.example.mes.api.iqc.IqcApi_postdata;
+import com.example.mes.api.login.UserSession;
 import com.example.mes.components.CustomButton;
 import com.example.mes.components.CustomOptionPopup;
 import com.google.android.material.button.MaterialButton;
@@ -313,71 +315,102 @@ public class IQC extends BaseActivity {
             return;
         }
 
-        // Validate Selected Cards and Multiline Serial Numbers
-        if (containerIqcItems != null && containerIqcItems.getChildCount() > 0) {
-            boolean anySelected = false;
-
-            for (int i = 0; i < containerIqcItems.getChildCount(); i++) {
-                View cardView = containerIqcItems.getChildAt(i);
-                IqcApi.IqcItem item = (IqcApi.IqcItem) cardView.getTag();
-                TextInputLayout tilSerialTextArea = cardView.findViewById(R.id.tilSerialTextArea);
-                TextInputEditText etSerialTextArea = cardView.findViewById(R.id.etSerialTextArea);
-
-                if (item != null && item.isSelected()) {
-                    anySelected = true;
-
-                    // If marked as Serialized, validate serial numbers in text area
-                    if (item.isSerialized() && etSerialTextArea != null && tilSerialTextArea != null) {
-                        int requiredCount = Math.max(1, (int) Math.ceil(item.getRejectedQty()));
-
-                        String raw = etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "";
-                        String[] lines = raw.split("\\r?\\n");
-                        List<String> validSerials = new ArrayList<>();
-                        for (String l : lines) {
-                            if (!l.trim().isEmpty()) {
-                                validSerials.add(l.trim());
-                            }
-                        }
-
-                        int enteredCount = validSerials.size();
-
-                        if (enteredCount < requiredCount) {
-                            Toast.makeText(this, "Item " + item.getItemCode() + ": Required " + requiredCount + " serial numbers, but scanned " + enteredCount + ". Please scan all " + requiredCount + " serials.", Toast.LENGTH_LONG).show();
-                            tilSerialTextArea.setError("Requires " + requiredCount + " serial numbers. Currently: " + enteredCount);
-                            etSerialTextArea.requestFocus();
-                            return; // Restrict submission!
-                        }
-
-                        if (enteredCount > requiredCount) {
-                            Toast.makeText(this, "Item " + item.getItemCode() + ": Exceeded required quantity (" + requiredCount + "). Please remove extra serial numbers.", Toast.LENGTH_LONG).show();
-                            tilSerialTextArea.setError("Exceeded required quantity of " + requiredCount);
-                            etSerialTextArea.requestFocus();
-                            return; // Restrict submission!
-                        }
-
-                        // Save valid serial numbers into item model
-                        item.setSerialNumbers(validSerials);
-                    }
-                }
-            }
-
-            if (!anySelected) {
-                Toast.makeText(this, "Please select at least one item card.", Toast.LENGTH_SHORT).show();
-                return;
-            }
+        if (containerIqcItems == null || containerIqcItems.getChildCount() == 0) {
+            Toast.makeText(this, "No IQC items available to submit.", Toast.LENGTH_SHORT).show();
+            return;
         }
 
+        List<IqcApi.IqcItem> itemList = new ArrayList<>();
+
+        // Validate that ALL scanned items MUST be selected as Serialized or Non-Serialized
+        for (int i = 0; i < containerIqcItems.getChildCount(); i++) {
+            View cardView = containerIqcItems.getChildAt(i);
+            IqcApi.IqcItem item = (IqcApi.IqcItem) cardView.getTag();
+            MaterialCardView cardIqcItem = cardView.findViewById(R.id.cardIqcItem);
+            TextInputLayout tilSerialTextArea = cardView.findViewById(R.id.tilSerialTextArea);
+            TextInputEditText etSerialTextArea = cardView.findViewById(R.id.etSerialTextArea);
+
+            if (item == null) continue;
+
+            if (!item.isSelected()) {
+                if (cardIqcItem != null) {
+                    cardIqcItem.setStrokeColor(ContextCompat.getColor(this, R.color.error));
+                    cardIqcItem.setStrokeWidth(dpToPx(2));
+                }
+                Toast.makeText(this, "Item [" + item.getItemCode() + "] must be selected as Serialized or Non-Serialized before submitting.", Toast.LENGTH_LONG).show();
+                return; // Restrict submission!
+            }
+
+            // If marked as Serialized, validate serial numbers in text area
+            if (item.isSerialized()) {
+                int requiredCount = Math.max(1, (int) Math.ceil(item.getRejectedQty()));
+
+                String raw = etSerialTextArea != null && etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "";
+                String[] lines = raw.split("\\r?\\n");
+                List<String> validSerials = new ArrayList<>();
+                for (String l : lines) {
+                    if (!l.trim().isEmpty()) {
+                        validSerials.add(l.trim());
+                    }
+                }
+
+                int enteredCount = validSerials.size();
+
+                if (enteredCount < requiredCount) {
+                    Toast.makeText(this, "Item " + item.getItemCode() + ": Required " + requiredCount + " serial numbers, but scanned " + enteredCount + ". Please scan all " + requiredCount + " serials.", Toast.LENGTH_LONG).show();
+                    if (tilSerialTextArea != null) {
+                        tilSerialTextArea.setError("Requires " + requiredCount + " serial numbers. Currently: " + enteredCount);
+                    }
+                    if (etSerialTextArea != null) {
+                        etSerialTextArea.requestFocus();
+                    }
+                    return; // Restrict submission!
+                }
+
+                if (enteredCount > requiredCount) {
+                    Toast.makeText(this, "Item " + item.getItemCode() + ": Exceeded required quantity (" + requiredCount + "). Please remove extra serial numbers.", Toast.LENGTH_LONG).show();
+                    if (tilSerialTextArea != null) {
+                        tilSerialTextArea.setError("Exceeded required quantity of " + requiredCount);
+                    }
+                    if (etSerialTextArea != null) {
+                        etSerialTextArea.requestFocus();
+                    }
+                    return; // Restrict submission!
+                }
+
+                // Save valid serial numbers into item model
+                item.setSerialNumbers(validSerials);
+            }
+
+            itemList.add(item);
+        }
+
+        // Show loading state
         if (btnSubmit != null) {
             btnSubmit.setLoading(true);
         }
 
-        etScanInput.postDelayed(() -> {
-            if (btnSubmit != null) {
-                btnSubmit.setLoading(false);
+        String username = UserSession.getUsername(this);
+
+        // Post the Scanned IQC Rejection Data to database tables ve_iqc_rejection and ve_iqc_rejection_item
+        IqcApi_postdata.postIqcRejectionData(scannedData, username, itemList, new IqcApi_postdata.PostCallback() {
+            @Override
+            public void onSuccess(String message) {
+                if (btnSubmit != null) {
+                    btnSubmit.setLoading(false);
+                }
+                Toast.makeText(IQC.this, message, Toast.LENGTH_LONG).show();
+                clearInput();
             }
-            Toast.makeText(IQC.this, "IQC Rejection Data Saved Successfully!", Toast.LENGTH_SHORT).show();
-            clearInput();
-        }, 1000);
+
+            @Override
+            public void onFailure(String errorMessage) {
+                if (btnSubmit != null) {
+                    btnSubmit.setLoading(false);
+                }
+                Toast.makeText(IQC.this, "Failed to submit: " + errorMessage, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void clearInput() {
