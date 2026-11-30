@@ -43,11 +43,23 @@ public class IQC extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         setContentView(R.layout.activity_iqc);
 
         initViews();
         setupListeners();
         setupAutoFocus();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (etScanInput != null) {
+            etScanInput.setShowSoftInputOnFocus(false);
+            etScanInput.requestFocus();
+        }
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        hideKeyboard();
     }
 
     private void initViews() {
@@ -62,13 +74,9 @@ public class IQC extends BaseActivity {
 
     private void setupAutoFocus() {
         if (etScanInput != null) {
+            etScanInput.setShowSoftInputOnFocus(false);
             etScanInput.requestFocus();
-            etScanInput.postDelayed(() -> {
-                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                if (imm != null) {
-                    imm.showSoftInput(etScanInput, 0);
-                }
-            }, 200);
+            hideKeyboard();
         }
     }
 
@@ -78,6 +86,16 @@ public class IQC extends BaseActivity {
         }
 
         if (etScanInput != null) {
+            etScanInput.setShowSoftInputOnFocus(false);
+
+            etScanInput.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) {
+                    hideKeyboard();
+                }
+            });
+
+            etScanInput.setOnClickListener(v -> hideKeyboard());
+
             etScanInput.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -151,6 +169,7 @@ public class IQC extends BaseActivity {
             TextView tvSelectionBadge = cardView.findViewById(R.id.tvSelectionBadge);
             TextView tvItemCode = cardView.findViewById(R.id.tvItemCode);
             TextView tvItemName = cardView.findViewById(R.id.tvItemName);
+            TextView tvItemCategory = cardView.findViewById(R.id.tvItemCategory);
             TextView tvRejectionStatus = cardView.findViewById(R.id.tvRejectionStatus);
 
             View layoutSerialInputs = cardView.findViewById(R.id.layoutSerialInputs);
@@ -166,8 +185,23 @@ public class IQC extends BaseActivity {
                 tvItemName.setText(item.getItemName());
             }
 
+            if (tvItemCategory != null) {
+                tvItemCategory.setText(item.getItemCategory() + " | UOM: " + item.getUom());
+            }
+
             if (tvRejectionStatus != null) {
-                tvRejectionStatus.setText(item.getRejectionMessage());
+                String formattedQty = (item.getRejectedQty() % 1 == 0)
+                        ? String.valueOf((int) item.getRejectedQty())
+                        : String.valueOf(item.getRejectedQty());
+
+                String msg = item.getRejectionMessage();
+                String statusText = "Rejected Qty: " + formattedQty + " " + item.getUom();
+
+                if (msg != null && !msg.trim().isEmpty() && !msg.startsWith("Rejected Qty:") && !msg.equalsIgnoreCase("No Rejection Data")) {
+                    statusText += " (" + msg.trim() + ")";
+                }
+
+                tvRejectionStatus.setText(statusText);
                 tvRejectionStatus.setTextColor(ContextCompat.getColor(this, R.color.error));
             }
 

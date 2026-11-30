@@ -86,6 +86,29 @@
                 tools:text="Resistor 10K Ohm" />
 
             <TextView
+                android:id="@+id/tvItemCategoryLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/item_type_label"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvItemName" />
+
+            <TextView
+                android:id="@+id/tvItemCategory"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                app:layout_constraintBaseline_toBaselineOf="@id/tvItemCategoryLabel"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toEndOf="@id/tvItemCategoryLabel"
+                tools:text="Electronics | Pcs" />
+
+            <TextView
                 android:id="@+id/tvRejectionStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -94,8 +117,8 @@
                 android:textSize="13sp"
                 android:textStyle="bold"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/tvItemName"
-                tools:text="Rejected Qty: 3" />
+                app:layout_constraintTop_toBottomOf="@id/tvItemCategory"
+                tools:text="Rejected Qty: 3 Pcs" />
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 

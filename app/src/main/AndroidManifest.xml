@@ -17,6 +17,7 @@
         <activity
             android:name=".Login"
             android:exported="true"
+            android:screenOrientation="fullSensor"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -27,26 +28,32 @@
         <activity
             android:name=".MainActivity"
             android:exported="false"
+            android:screenOrientation="fullSensor"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".IQC"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:screenOrientation="fullSensor"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity
             android:name=".SMT"
             android:exported="false"
+            android:screenOrientation="fullSensor"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MI"
             android:exported="false"
+            android:screenOrientation="fullSensor"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".RM_rack"
             android:exported="false"
+            android:screenOrientation="fullSensor"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".FG_bin"
             android:exported="false"
+            android:screenOrientation="fullSensor"
             android:windowSoftInputMode="adjustResize" />
     </application>
 

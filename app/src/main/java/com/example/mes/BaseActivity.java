@@ -1,7 +1,9 @@
 package com.example.mes;
 
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.view.OrientationEventListener;
 import android.view.View;
 import android.widget.Toast;
 
@@ -17,10 +19,56 @@ import com.example.mes.api.login.UserSession;
 
 public abstract class BaseActivity extends AppCompatActivity {
 
+    private OrientationEventListener orientationEventListener;
+    private int currentOrientationState = -1; // 0 for normal portrait, 180 for reverse portrait
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
+        setupOrientationListener();
+    }
+
+    private void setupOrientationListener() {
+        orientationEventListener = new OrientationEventListener(this) {
+            @Override
+            public void onOrientationChanged(int orientation) {
+                if (orientation == OrientationEventListener.ORIENTATION_UNKNOWN) {
+                    return;
+                }
+
+                // Detect upside down device movement (180 degrees)
+                if (orientation >= 135 && orientation <= 225) {
+                    if (currentOrientationState != 180) {
+                        currentOrientationState = 180;
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT);
+                    }
+                }
+                // Detect upright device movement (0 degrees)
+                else if (orientation >= 315 || orientation <= 45) {
+                    if (currentOrientationState != 0) {
+                        currentOrientationState = 0;
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    }
+                }
+            }
+        };
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (orientationEventListener != null && orientationEventListener.canDetectOrientation()) {
+            orientationEventListener.enable();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (orientationEventListener != null) {
+            orientationEventListener.disable();
+        }
     }
 
     @Override

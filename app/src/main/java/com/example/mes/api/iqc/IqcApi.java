@@ -34,6 +34,9 @@ public class IqcApi {
         private final String itemCode;
         private final String itemName;
         private final double rejectedQty;
+        private final double receivedQty;
+        private final String uom;
+        private final String itemCategory;
         private final String rejectionMessage;
         private boolean isSelected = false;
         private boolean isSerialized = false;
@@ -43,12 +46,27 @@ public class IqcApi {
                 String itemCode,
                 String itemName,
                 double rejectedQty,
+                double receivedQty,
+                String uom,
+                String itemCategory,
                 String rejectionMessage
         ) {
             this.itemCode = itemCode;
             this.itemName = itemName;
             this.rejectedQty = rejectedQty;
+            this.receivedQty = receivedQty;
+            this.uom = uom != null && !uom.trim().isEmpty() ? uom.trim() : "Pcs";
+            this.itemCategory = itemCategory != null && !itemCategory.trim().isEmpty() ? itemCategory.trim() : "N/A";
             this.rejectionMessage = rejectionMessage;
+        }
+
+        public IqcItem(
+                String itemCode,
+                String itemName,
+                double rejectedQty,
+                String rejectionMessage
+        ) {
+            this(itemCode, itemName, rejectedQty, 0.0, "Pcs", "N/A", rejectionMessage);
         }
 
         public String getItemCode() {
@@ -63,6 +81,18 @@ public class IqcApi {
 
         public double getRejectedQty() {
             return rejectedQty;
+        }
+
+        public double getReceivedQty() {
+            return receivedQty;
+        }
+
+        public String getUom() {
+            return uom;
+        }
+
+        public String getItemCategory() {
+            return itemCategory;
         }
 
         public String getRejectionMessage() {
@@ -240,7 +270,7 @@ public class IqcApi {
                             }
 
                             // ==========================================
-                            // FETCH ITEM DETAILS
+                            // FETCH ITEM DETAILS (INCLUDING QTY, UOM, CATEGORY)
                             // ==========================================
 
                             String itemCode =
@@ -254,6 +284,27 @@ public class IqcApi {
 
                             if (rs.wasNull()) {
                                 rejectedQty = 0.0;
+                            }
+
+                            double receivedQty =
+                                    rs.getDouble("received_qty");
+
+                            if (rs.wasNull()) {
+                                receivedQty = 0.0;
+                            }
+
+                            String uom =
+                                    rs.getString("uom");
+
+                            if (uom == null || uom.trim().isEmpty()) {
+                                uom = "Pcs";
+                            }
+
+                            String itemCategory =
+                                    rs.getString("item_category");
+
+                            if (itemCategory == null || itemCategory.trim().isEmpty()) {
+                                itemCategory = "N/A";
                             }
 
                             String rejectionMessage =
@@ -275,7 +326,9 @@ public class IqcApi {
 
                                     rejectionMessage =
                                             "Rejected Qty: "
-                                                    + formattedQty;
+                                                    + formattedQty
+                                                    + " "
+                                                    + uom;
 
                                 } else {
 
@@ -295,6 +348,9 @@ public class IqcApi {
                                                 itemCode,
                                                 itemName,
                                                 rejectedQty,
+                                                receivedQty,
+                                                uom,
+                                                itemCategory,
                                                 rejectionMessage
                                         )
                                 );
@@ -306,6 +362,10 @@ public class IqcApi {
                                                 + itemName
                                                 + " | Rejected: "
                                                 + rejectedQty
+                                                + " "
+                                                + uom
+                                                + " | Type: "
+                                                + itemCategory
                                 );
 
                             } else {

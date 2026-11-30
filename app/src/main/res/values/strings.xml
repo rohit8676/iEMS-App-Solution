@@ -40,6 +40,7 @@
     <string name="error_empty_scan">Please scan or enter barcode data</string>
     <string name="item_code_label">Item Code:</string>
     <string name="item_name_label">Item Name:</string>
+    <string name="item_type_label">Category / UOM:</string>
     <string name="no_rejection_data">Data N/A</string>
     <string name="rejected_qty_format">Rejected Qty: %1$s</string>
     <string name="tap_to_select">Tap to Select</string>
