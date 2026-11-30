@@ -55,15 +55,15 @@
 
 
     <!-- FG Bin Module String -->
-    <string name="fg_title">RM Rack Mapping</string>
-    <string name="fg_subtitle">Raw Material Rack Mapping</string>
+    <string name="fg_title">FG Bin Mapping</string>
+    <string name="fg_subtitle">Finished Good Bin Mapping</string>
 
     <!-- SMT Module String -->
-    <string name="smt_title">RM Rack Mapping</string>
-    <string name="smt_subtitle">Raw Material Rack Mapping</string>
+    <string name="smt_title">SMT Production</string>
+    <string name="smt_subtitle">SMT Production Line</string>
 
     <!-- MI Module String -->
-    <string name="mi_title">RM Rack Mapping</string>
-    <string name="mi_subtitle">Raw Material Rack Mapping</string>
+    <string name="mi_title">MI Production</string>
+    <string name="mi_subtitle">MI Production Line</string>
 
 </resources>

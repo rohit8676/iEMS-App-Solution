@@ -1,7 +1,9 @@
 package com.example.mes;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.LayoutRes;
 import androidx.annotation.Nullable;
@@ -11,12 +13,28 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.example.mes.api.login.UserSession;
+
 public abstract class BaseActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!(this instanceof Login)) {
+            if (!UserSession.isLoggedIn(this)) {
+                Toast.makeText(this, "Session expired. Please log in again.", Toast.LENGTH_SHORT).show();
+                Intent intent = new Intent(this, Login.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+                finish();
+            }
+        }
     }
 
     @Override
