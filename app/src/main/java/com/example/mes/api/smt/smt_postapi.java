@@ -77,14 +77,14 @@ public class smt_postapi {
                 // 2b. Validate duplicate Serial Numbers in ve_smt_rejection_items
                 String checkSerialSql = "SELECT TOP 1 [item_code], [serial_numbers] " +
                         "FROM [iEMS].[dbo].[ve_smt_rejection_items] " +
-                        "WHERE [serial_numbers] LIKE ?";
+                        "WHERE [serial_numbers] = ?";
 
                 try (PreparedStatement stmtSerial = connection.prepareStatement(checkSerialSql)) {
                     for (smt_getapi.SmtItem item : items) {
                         if (item.isSerialized() && item.getSerialNumbers() != null) {
                             for (String sn : item.getSerialNumbers()) {
                                 if (sn != null && !sn.trim().isEmpty()) {
-                                    stmtSerial.setString(1, "%" + sn.trim() + "%");
+                                    stmtSerial.setString(1, sn.trim());
                                     try (ResultSet rsSerial = stmtSerial.executeQuery()) {
                                         if (rsSerial.next()) {
                                             String existingItem = rsSerial.getString("item_code");
@@ -138,6 +138,7 @@ public class smt_postapi {
                 Log.d(TAG, "Created ve_smt_rejection Header ID: " + rejectionId);
 
                 // 5. Insert child items into ve_smt_rejection_items (Detail Table)
+                // If item is serialized, store each serial number in a separate record/row.
                 String insertItemSql = "INSERT INTO [iEMS].[dbo].[ve_smt_rejection_items] " +
                         "([rejection_id], [req_no], [item_code], [item_name], [rejection_qty], " +
                         "[serialization_type], [serial_numbers], [created_at]) " +
@@ -145,25 +146,29 @@ public class smt_postapi {
 
                 try (PreparedStatement itemStmt = connection.prepareStatement(insertItemSql)) {
                     for (smt_getapi.SmtItem item : items) {
-                        itemStmt.setInt(1, rejectionId);
-                        itemStmt.setString(2, cleanReqNo);
-                        itemStmt.setString(3, item.getItemCode());
-                        itemStmt.setString(4, item.getItemName());
-                        itemStmt.setDouble(5, item.getRejectionQty());
-                        itemStmt.setString(6, item.isSerialized() ? "Serialized" : "Non-Serialized");
-
                         if (item.isSerialized() && item.getSerialNumbers() != null && !item.getSerialNumbers().isEmpty()) {
-                            StringBuilder sb = new StringBuilder();
-                            for (int i = 0; i < item.getSerialNumbers().size(); i++) {
-                                if (i > 0) sb.append(", ");
-                                sb.append(item.getSerialNumbers().get(i));
+                            for (String sn : item.getSerialNumbers()) {
+                                if (sn != null && !sn.trim().isEmpty()) {
+                                    itemStmt.setInt(1, rejectionId);
+                                    itemStmt.setString(2, cleanReqNo);
+                                    itemStmt.setString(3, item.getItemCode());
+                                    itemStmt.setString(4, item.getItemName());
+                                    itemStmt.setDouble(5, item.getRejectionQty());
+                                    itemStmt.setString(6, "Serialized");
+                                    itemStmt.setString(7, sn.trim());
+                                    itemStmt.addBatch();
+                                }
                             }
-                            itemStmt.setString(7, sb.toString());
                         } else {
+                            itemStmt.setInt(1, rejectionId);
+                            itemStmt.setString(2, cleanReqNo);
+                            itemStmt.setString(3, item.getItemCode());
+                            itemStmt.setString(4, item.getItemName());
+                            itemStmt.setDouble(5, item.getRejectionQty());
+                            itemStmt.setString(6, "Non-Serialized");
                             itemStmt.setString(7, null);
+                            itemStmt.addBatch();
                         }
-
-                        itemStmt.addBatch();
                     }
                     itemStmt.executeBatch();
                 }

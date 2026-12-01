@@ -195,9 +195,14 @@ public class SMT extends BaseActivity {
             return;
         }
 
-        Log.i("SMT", "📲 [REQUISITION SCANNED] Processing req_no: '" + finalReqNo + "'");
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "SPI";
+        if (processName.isEmpty()) {
+            processName = "SPI";
+        }
 
-        smt_getapi.fetchSmtRequisitionData(finalReqNo, new smt_getapi.SmtDataCallback() {
+        Log.i("SMT", "📲 [REQUISITION SCANNED] Processing req_no: '" + finalReqNo + "' for process: '" + processName + "'");
+
+        smt_getapi.fetchSmtRequisitionData(finalReqNo, processName, new smt_getapi.SmtDataCallback() {
             @Override
             public void onSuccess(List<smt_getapi.SmtItem> items) {
                 Log.i("SMT", "🎉 [SMT SUCCESS] Loaded " + items.size() + " items for requisition: " + finalReqNo);

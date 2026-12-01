@@ -57,8 +57,10 @@ public class smt_getapi {
         void onFailure(String errorMessage);
     }
 
-    public static void fetchSmtRequisitionData(final String scannedReqNo, final SmtDataCallback callback) {
+    public static void fetchSmtRequisitionData(final String scannedReqNo, final String processName, final SmtDataCallback callback) {
         final String cleanReqNo = scannedReqNo != null ? scannedReqNo.trim() : "";
+        final String cleanProcess = processName != null ? processName.trim() : "SPI";
+
         if (cleanReqNo.isEmpty()) {
             mainHandler.post(() -> callback.onFailure("Please scan or enter a valid Requisition No (req_no)."));
             return;
@@ -73,6 +75,22 @@ public class smt_getapi {
                 if (connection == null) {
                     mainHandler.post(() -> callback.onFailure("Failed to establish database connection."));
                     return;
+                }
+
+                // Validate if already saved in ve_smt_rejection for same req_no and process_name
+                String checkExistingSql = "SELECT TOP 1 [id] FROM [iEMS].[dbo].[ve_smt_rejection] " +
+                        "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "  AND LOWER(RTRIM(LTRIM([process_name]))) = LOWER(RTRIM(LTRIM(?)))";
+
+                try (PreparedStatement checkStmt = connection.prepareStatement(checkExistingSql)) {
+                    checkStmt.setString(1, cleanReqNo);
+                    checkStmt.setString(2, cleanProcess);
+                    try (ResultSet checkRs = checkStmt.executeQuery()) {
+                        if (checkRs.next()) {
+                            mainHandler.post(() -> callback.onFailure("Duplicate Entry! Requisition No '" + cleanReqNo + "' has already been saved for process '" + cleanProcess + "'."));
+                            return;
+                        }
+                    }
                 }
 
                 String query = "SELECT i.[item_code], i.[item_name] " +
