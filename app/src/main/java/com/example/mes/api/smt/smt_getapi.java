@@ -26,6 +26,11 @@ public class smt_getapi {
         private final String itemCode;
         private final String itemName;
 
+        private boolean isSelected = false;
+        private boolean isSerialized = false;
+        private double rejectionQty = 1.0;
+        private List<String> serialNumbers = new ArrayList<>();
+
         public SmtItem(String itemCode, String itemName) {
             this.itemCode = itemCode != null ? itemCode.trim() : "N/A";
             this.itemName = itemName != null ? itemName.trim() : "N/A";
@@ -33,6 +38,18 @@ public class smt_getapi {
 
         public String getItemCode() { return itemCode; }
         public String getItemName() { return itemName; }
+
+        public boolean isSelected() { return isSelected; }
+        public void setSelected(boolean selected) { isSelected = selected; }
+
+        public boolean isSerialized() { return isSerialized; }
+        public void setSerialized(boolean serialized) { isSerialized = serialized; }
+
+        public double getRejectionQty() { return rejectionQty; }
+        public void setRejectionQty(double rejectionQty) { this.rejectionQty = rejectionQty; }
+
+        public List<String> getSerialNumbers() { return serialNumbers; }
+        public void setSerialNumbers(List<String> serialNumbers) { this.serialNumbers = serialNumbers; }
     }
 
     public interface SmtDataCallback {
@@ -79,8 +96,8 @@ public class smt_getapi {
                 }
 
                 while (resultSet.next()) {
-                    String itemCode = getResultSetString(resultSet, "item_code", "N/A");
-                    String itemName = getResultSetString(resultSet, "item_name", "N/A");
+                    String itemCode = getResultSetString(resultSet, "item_code");
+                    String itemName = getResultSetString(resultSet, "item_name");
 
                     items.add(new SmtItem(itemCode, itemName));
                 }
@@ -101,14 +118,14 @@ public class smt_getapi {
         });
     }
 
-    private static String getResultSetString(ResultSet rs, String columnName, String defaultValue) {
+    private static String getResultSetString(ResultSet rs, String columnName) {
         try {
             String val = rs.getString(columnName);
             if (val != null && !val.trim().isEmpty()) {
                 return val.trim();
             }
         } catch (Exception ignored) {}
-        return defaultValue;
+        return "N/A";
     }
 
     private static void closeQuietly(AutoCloseable closeable) {
