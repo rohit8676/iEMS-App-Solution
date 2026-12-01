@@ -1,0 +1,121 @@
+package com.example.mes.api.smt;
+
+import com.example.mes.api.DatabaseConnection;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class smt_getapi {
+
+    private static final String TAG = "smt_getapi";
+
+    private static final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    public static class SmtItem {
+        private final String itemCode;
+        private final String itemName;
+
+        public SmtItem(String itemCode, String itemName) {
+            this.itemCode = itemCode != null ? itemCode.trim() : "N/A";
+            this.itemName = itemName != null ? itemName.trim() : "N/A";
+        }
+
+        public String getItemCode() { return itemCode; }
+        public String getItemName() { return itemName; }
+    }
+
+    public interface SmtDataCallback {
+        void onSuccess(List<SmtItem> items);
+        void onFailure(String errorMessage);
+    }
+
+    public static void fetchSmtRequisitionData(final String scannedReqNo, final SmtDataCallback callback) {
+        final String cleanReqNo = scannedReqNo != null ? scannedReqNo.trim() : "";
+        if (cleanReqNo.isEmpty()) {
+            mainHandler.post(() -> callback.onFailure("Please scan or enter a valid Requisition No (req_no)."));
+            return;
+        }
+
+        executor.execute(() -> {
+            PreparedStatement statement = null;
+            ResultSet resultSet = null;
+            List<SmtItem> items = new ArrayList<>();
+
+            try (Connection connection = DatabaseConnection.getConnection()) {
+                if (connection == null) {
+                    mainHandler.post(() -> callback.onFailure("Failed to establish database connection."));
+                    return;
+                }
+
+                String query = "SELECT i.[item_code], i.[item_name] " +
+                        "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
+                        "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
+                        "WHERE r.[req_no] = ?";
+
+                try {
+                    statement = connection.prepareStatement(query);
+                    statement.setString(1, cleanReqNo);
+                    resultSet = statement.executeQuery();
+                } catch (SQLException e) {
+                    Log.w(TAG, "Join query failed, trying fallback: " + e.getMessage());
+                    String fallbackQuery = "SELECT i.[item_code], i.[item_name] " +
+                            "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
+                            "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
+                            "WHERE r.[req_no] = ?";
+                    statement = connection.prepareStatement(fallbackQuery);
+                    statement.setString(1, cleanReqNo);
+                    resultSet = statement.executeQuery();
+                }
+
+                while (resultSet.next()) {
+                    String itemCode = getResultSetString(resultSet, "item_code", "N/A");
+                    String itemName = getResultSetString(resultSet, "item_name", "N/A");
+
+                    items.add(new SmtItem(itemCode, itemName));
+                }
+
+                if (!items.isEmpty()) {
+                    mainHandler.post(() -> callback.onSuccess(items));
+                } else {
+                    mainHandler.post(() -> callback.onFailure("No requisition items found for req_no: " + cleanReqNo));
+                }
+
+            } catch (Exception e) {
+                Log.e(TAG, "Error fetching SMT requisition data: ", e);
+                mainHandler.post(() -> callback.onFailure("Error fetching SMT data: " + e.getMessage()));
+            } finally {
+                closeQuietly(resultSet);
+                closeQuietly(statement);
+            }
+        });
+    }
+
+    private static String getResultSetString(ResultSet rs, String columnName, String defaultValue) {
+        try {
+            String val = rs.getString(columnName);
+            if (val != null && !val.trim().isEmpty()) {
+                return val.trim();
+            }
+        } catch (Exception ignored) {}
+        return defaultValue;
+    }
+
+    private static void closeQuietly(AutoCloseable closeable) {
+        if (closeable != null) {
+            try {
+                closeable.close();
+            } catch (Exception ignored) {}
+        }
+    }
+}
