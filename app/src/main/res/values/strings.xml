@@ -53,15 +53,18 @@
     <!-- RM Mapping Module String -->
     <string name="rm_title">RM Rack Mapping</string>
     <string name="rm_subtitle">Raw Material Rack Mapping</string>
+    <string name="scan_batch_hint">Scan Batch</string>
 
 
     <!-- FG Bin Module String -->
     <string name="fg_title">FG Bin Mapping</string>
     <string name="fg_subtitle">Finished Good Bin Mapping</string>
+    <string name="scan_fg_bin_hint">Scan FG Bin</string>
 
     <!-- SMT Module String -->
     <string name="smt_title">SMT Production</string>
     <string name="smt_subtitle">SMT Production Line</string>
+    <string name="select_process_hint">Select Process</string>
 
     <!-- MI Module String -->
     <string name="mi_title">MI Production</string>

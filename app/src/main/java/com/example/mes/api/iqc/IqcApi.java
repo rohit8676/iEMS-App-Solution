@@ -19,11 +19,8 @@ public class IqcApi {
 
     private static final String TAG = "IqcApi";
 
-    private static final ExecutorService executor =
-            Executors.newSingleThreadExecutor();
-
-    private static final Handler mainHandler =
-            new Handler(Looper.getMainLooper());
+    private static final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     // ==========================================
     // IQC ITEM MODEL
@@ -38,6 +35,7 @@ public class IqcApi {
         private final String uom;
         private final String itemCategory;
         private final String rejectionMessage;
+
         private boolean isSelected = false;
         private boolean isSerialized = false;
         private List<String> serialNumbers = new ArrayList<>();
@@ -55,8 +53,13 @@ public class IqcApi {
             this.itemName = itemName;
             this.rejectedQty = rejectedQty;
             this.receivedQty = receivedQty;
-            this.uom = uom != null && !uom.trim().isEmpty() ? uom.trim() : "Pcs";
-            this.itemCategory = itemCategory != null && !itemCategory.trim().isEmpty() ? itemCategory.trim() : "N/A";
+
+            this.uom = uom != null && !uom.trim().isEmpty()
+                    ? uom.trim() : "Pcs";
+
+            this.itemCategory = itemCategory != null && !itemCategory.trim().isEmpty()
+                    ? itemCategory.trim() : "N/A";
+
             this.rejectionMessage = rejectionMessage;
         }
 
@@ -130,349 +133,269 @@ public class IqcApi {
     // ==========================================
 
     public interface IqcDataCallback {
-
         void onSuccess(List<IqcItem> items);
-
         void onFailure(String errorMessage);
     }
 
     // ==========================================
-    // FETCH IQC ITEMS BY IQC NO OR INWARD NO
+    // FETCH REJECTED ITEMS BY INWARD NO OR IQC NO
     // ==========================================
 
     public static void fetchIqcItemData(
             final String scannedNumber,
             final IqcDataCallback callback
     ) {
-
-        final String cleanNumber =
-                scannedNumber != null
-                        ? scannedNumber.trim()
-                        : "";
+        final String cleanNumber = scannedNumber != null ? scannedNumber.trim() : "";
 
         if (cleanNumber.isEmpty()) {
-            postFailure(
-                    callback,
-                    "Please scan a valid IQC or Inward Number."
-            );
+            Log.e(TAG, "❌ [FETCH ERROR] Empty scan input.");
+            postFailure(callback, "Please scan a valid IQC or Inward Number.");
             return;
         }
 
+        Log.i(TAG, "🔍 [FETCH START] Scanning Barcode/Number: '" + cleanNumber + "'");
+
         executor.execute(() -> {
-
-            List<IqcItem> itemList = new ArrayList<>();
-
-            boolean inspectionFound = false;
-
-            // ==========================================
-            // SQL QUERY
-            // Supports BOTH IQC NO and INWARD NO
-            // ==========================================
-
-            String query =
-                    "SELECT " +
-
-                            "i.id AS iqc_id, " +
-                            "i.iqc_no, " +
-                            "i.iqc_date, " +
-                            "i.inward_id, " +
-                            "i.inward_no, " +
-                            "i.grn_no, " +
-                            "i.customer_code, " +
-                            "i.overall_decision, " +
-
-                            "d.id AS iqc_item_id, " +
-                            "d.item_code, " +
-                            "d.item_name, " +
-                            "d.lot_batch_no, " +
-                            "d.received_qty, " +
-                            "d.sample_checked_qty, " +
-                            "d.accepted_qty, " +
-                            "d.rejected_qty, " +
-                            "d.uom, " +
-                            "d.decision, " +
-                            "d.rejection_reason, " +
-                            "d.visual_check, " +
-                            "d.solderability_check, " +
-                            "d.item_category, " +
-                            "d.mpn, " +
-                            "d.reel_count " +
-
-                            "FROM [iEMS].[dbo].[ve_iqc_inspections] i " +
-
-                            "LEFT JOIN [iEMS].[dbo].[ve_iqc_items] d " +
-                            "ON i.id = d.iqc_id " +
-
-                            "WHERE (i.iqc_no = ? OR i.inward_no = ?) " +
-
-                            "ORDER BY i.id, d.id";
-
-            try (Connection connection =
-                         DatabaseConnection.getConnection()) {
+            try (Connection connection = DatabaseConnection.getConnection()) {
 
                 if (connection == null) {
-
-                    postFailure(
-                            callback,
-                            "Failed to connect to SQL Server database."
-                    );
-
+                    Log.e(TAG, "❌ [DB ERROR] DatabaseConnection returned NULL.");
+                    postFailure(callback, "Failed to connect to SQL Server database.");
                     return;
                 }
 
-                Log.d(TAG,
-                        "Scanning IQC / Inward Number: "
-                                + cleanNumber
-                );
+                Log.i(TAG, "🔌 [DB CONNECTED] Connection established successfully. Searching for: '" + cleanNumber + "'");
 
-                try (PreparedStatement stmt =
-                             connection.prepareStatement(query)) {
+                // ==========================================
+                // STEP 1 & 2: FIND INWARD & VERIFY STATUS == 'iqc_completed'
+                // ==========================================
+                String inwardCheckSql =
+                        "SELECT TOP 1 w.id AS inward_id, w.inward_no, w.inward_status " +
+                        "FROM [iEMS].[dbo].[ve_inwards] w " +
+                        "LEFT JOIN [iEMS].[dbo].[ve_iqc_inspections] i ON w.id = i.inward_id " +
+                        "WHERE LOWER(RTRIM(LTRIM(w.inward_no))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "   OR LOWER(RTRIM(LTRIM(i.iqc_no))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "   OR LOWER(RTRIM(LTRIM(i.inward_no))) = LOWER(RTRIM(LTRIM(?)))";
 
-                    // First parameter: IQC Number
-                    stmt.setString(1, cleanNumber);
+                Integer inwardId = null;
+                String inwardNo = null;
+                String inwardStatus = null;
 
-                    // Second parameter: Inward Number
-                    stmt.setString(2, cleanNumber);
+                try (PreparedStatement checkStmt = connection.prepareStatement(inwardCheckSql)) {
+                    checkStmt.setString(1, cleanNumber);
+                    checkStmt.setString(2, cleanNumber);
+                    checkStmt.setString(3, cleanNumber);
 
-                    try (ResultSet rs = stmt.executeQuery()) {
+                    try (ResultSet rsCheck = checkStmt.executeQuery()) {
+                        if (rsCheck.next()) {
+                            inwardId = rsCheck.getInt("inward_id");
+                            inwardNo = rsCheck.getString("inward_no");
+                            inwardStatus = rsCheck.getString("inward_status");
+                        }
+                    }
+                }
 
-                        while (rs.next()) {
+                if (inwardId == null || inwardId <= 0) {
+                    Log.e(TAG, "❌ [INWARD NOT FOUND] No inward record found for scanned number: '" + cleanNumber + "'");
+                    postFailure(callback, "No inward record found for: " + cleanNumber);
+                    return;
+                }
 
-                            inspectionFound = true;
+                String cleanStatus = inwardStatus != null ? inwardStatus.trim().toLowerCase() : "";
+                Log.i(TAG, "📋 [INWARD STATUS CHECK] Inward No: '" + inwardNo + "' | Status: '" + inwardStatus + "'");
 
-                            String iqcId =
-                                    rs.getString("iqc_id");
+                if (!"iqc_completed".equals(cleanStatus)) {
+                    Log.w(TAG, "⚠️ [INWARD NOT COMPLETED] Inward '" + inwardNo + "' is not IQC completed (Status: " + inwardStatus + ")");
+                    postFailure(callback, "Inward No '" + (inwardNo != null ? inwardNo : cleanNumber) + "' is not IQC Completed yet (Status: " + (inwardStatus != null ? inwardStatus : "Unknown") + ").");
+                    return;
+                }
 
-                            String iqcNo =
-                                    rs.getString("iqc_no");
+                // ==========================================
+                // STEP 3, 4 & 5: FETCH REJECTED ITEMS (rejected_qty > 0)
+                // ==========================================
+                String fetchRejectedSql =
+                        "SELECT DISTINCT " +
+                        "    d.id AS iqc_item_id, " +
+                        "    d.item_code, " +
+                        "    d.item_name, " +
+                        "    d.received_qty, " +
+                        "    d.rejected_qty, " +
+                        "    d.uom, " +
+                        "    d.rejection_reason, " +
+                        "    d.item_category " +
+                        "FROM [iEMS].[dbo].[ve_inwards] w " +
+                        "INNER JOIN [iEMS].[dbo].[ve_iqc_inspections] i ON w.id = i.inward_id " +
+                        "INNER JOIN [iEMS].[dbo].[ve_iqc_items] d ON i.id = d.iqc_id " +
+                        "WHERE w.id = ? " +
+                        "  AND ISNULL(d.rejected_qty, 0) > 0 " +
+                        "ORDER BY d.id";
 
-                            String inwardNo =
-                                    rs.getString("inward_no");
+                List<IqcItem> itemList = new ArrayList<>();
 
-                            Log.d(TAG,
-                                    "Inspection Found: IQC="
-                                            + iqcNo
-                                            + " | Inward="
-                                            + inwardNo
-                                            + " | ID="
-                                            + iqcId
-                            );
+                try (PreparedStatement itemStmt = connection.prepareStatement(fetchRejectedSql)) {
+                    itemStmt.setInt(1, inwardId);
 
-                            // ==========================================
-                            // CHECK CHILD ITEM
-                            // ==========================================
+                    try (ResultSet rsItems = itemStmt.executeQuery()) {
+                        int rowCount = 0;
+                        while (rsItems.next()) {
+                            rowCount++;
 
-                            Object itemId =
-                                    rs.getObject("iqc_item_id");
+                            String itemCode = safeGetString(rsItems, "item_code", "N/A");
+                            String itemName = safeGetString(rsItems, "item_name", "N/A");
 
-                            if (itemId == null) {
+                            if ("N/A".equals(itemCode) && "N/A".equals(itemName)) {
                                 continue;
                             }
 
-                            // ==========================================
-                            // FETCH ITEM DETAILS (INCLUDING QTY, UOM, CATEGORY)
-                            // ==========================================
-
-                            String itemCode =
-                                    rs.getString("item_code");
-
-                            String itemName =
-                                    rs.getString("item_name");
-
-                            double rejectedQty =
-                                    rs.getDouble("rejected_qty");
-
-                            if (rs.wasNull()) {
-                                rejectedQty = 0.0;
-                            }
-
-                            double receivedQty =
-                                    rs.getDouble("received_qty");
-
-                            if (rs.wasNull()) {
-                                receivedQty = 0.0;
-                            }
-
-                            String uom =
-                                    rs.getString("uom");
-
-                            if (uom == null || uom.trim().isEmpty()) {
-                                uom = "Pcs";
-                            }
-
-                            String itemCategory =
-                                    rs.getString("item_category");
-
-                            if (itemCategory == null || itemCategory.trim().isEmpty()) {
-                                itemCategory = "N/A";
-                            }
-
-                            String rejectionMessage =
-                                    rs.getString("rejection_reason");
-
-                            if (rejectionMessage == null ||
-                                    rejectionMessage.trim().isEmpty()) {
-
-                                if (rejectedQty > 0) {
-
-                                    String formattedQty =
-                                            (rejectedQty % 1 == 0)
-                                                    ? String.valueOf(
-                                                    (int) rejectedQty
-                                            )
-                                                    : String.valueOf(
-                                                    rejectedQty
-                                            );
-
-                                    rejectionMessage =
-                                            "Rejected Qty: "
-                                                    + formattedQty
-                                                    + " "
-                                                    + uom;
-
-                                } else {
-
-                                    rejectionMessage =
-                                            "No Rejection Data";
-                                }
-                            }
+                            double rejectedQty = safeGetDouble(rsItems, "rejected_qty");
+                            double receivedQty = safeGetDouble(rsItems, "received_qty");
 
                             // ==========================================
-                            // FILTER AND LOAD ONLY REJECTED ITEMS
+                            // STEP 6: MANDATORY JAVA VALIDATION
                             // ==========================================
+                            if (rejectedQty <= 0) {
+                                Log.w(TAG, "   [ROW " + rowCount + "] Skipped item with rejected_qty <= 0: " + rejectedQty);
+                                continue;
+                            }
 
-                            if (rejectedQty > 0) {
+                            String uom = safeGetString(rsItems, "uom", "Pcs");
+                            String itemCategory = safeGetString(rsItems, "item_category", "N/A");
+                            String rejectionReason = safeGetString(rsItems, "rejection_reason", null);
 
-                                itemList.add(
-                                        new IqcItem(
-                                                itemCode,
-                                                itemName,
-                                                rejectedQty,
-                                                receivedQty,
-                                                uom,
-                                                itemCategory,
-                                                rejectionMessage
-                                        )
-                                );
+                            String formattedRejected = (rejectedQty % 1 == 0) ? String.valueOf((int) rejectedQty) : String.valueOf(rejectedQty);
 
-                                Log.d(TAG,
-                                        "Rejected Item Loaded: "
-                                                + itemCode
-                                                + " | "
-                                                + itemName
-                                                + " | Rejected: "
-                                                + rejectedQty
-                                                + " "
-                                                + uom
-                                                + " | Type: "
-                                                + itemCategory
-                                );
-
+                            String rejectionMessage;
+                            if (rejectionReason != null && !rejectionReason.trim().isEmpty()) {
+                                rejectionMessage = rejectionReason.trim() + " (Rejected Qty: " + formattedRejected + " " + uom + ")";
                             } else {
-
-                                Log.d(TAG,
-                                        "Skipping non-rejected item: "
-                                                + itemCode
-                                                + " (Rejected Qty: "
-                                                + rejectedQty
-                                                + ")"
-                                );
+                                rejectionMessage = "Rejected Qty: " + formattedRejected + " " + uom;
                             }
+
+                            IqcItem item = new IqcItem(
+                                    itemCode,
+                                    itemName,
+                                    rejectedQty,
+                                    receivedQty,
+                                    uom,
+                                    itemCategory,
+                                    rejectionMessage
+                            );
+
+                            itemList.add(item);
+
+                            Log.i(TAG, "📦 [REJECTED ITEM - ROW " + rowCount + "] Code='" + itemCode + "' | Name='" + itemName +
+                                    "' | RejectedQty=" + rejectedQty + " | ReceivedQty=" + receivedQty + " | UOM='" + uom + "'");
                         }
                     }
                 }
 
                 // ==========================================
-                // FINAL VALIDATION
+                // FINAL CALLBACK & LOGGING
                 // ==========================================
-
-                if (!inspectionFound) {
-
-                    postFailure(
-                            callback,
-                            "No IQC Inspection found for: "
-                                    + cleanNumber
-                    );
-
-                } else if (itemList.isEmpty()) {
-
-                    postFailure(
-                            callback,
-                            "No Rejection Data found for: "
-                                    + cleanNumber
-                    );
-
+                if (itemList.isEmpty()) {
+                    Log.e(TAG, "❌ [FETCH RESULT] No rejected items found for Inward No: '" + inwardNo + "'");
+                    postFailure(callback, "No rejected items found for Inward No: " + (inwardNo != null ? inwardNo : cleanNumber));
                 } else {
-
-                    Log.d(TAG,
-                            "Total Rejected Items Loaded: "
-                                    + itemList.size()
-                    );
-
+                    Log.i(TAG, "✅ [FETCH SUCCESS] Successfully retrieved " + itemList.size() + " rejected items for Inward No: '" + inwardNo + "'");
                     postSuccess(callback, itemList);
                 }
 
             } catch (ClassNotFoundException e) {
-
-                Log.e(TAG, "JDBC Driver Error", e);
-
-                postFailure(
-                        callback,
-                        "Database driver error."
-                );
-
+                Log.e(TAG, "❌ [JDBC DRIVER ERROR]", e);
+                postFailure(callback, "Database driver error: " + e.getMessage());
             } catch (SQLException e) {
-
-                Log.e(TAG, "SQL Query Error", e);
-
-                postFailure(
-                        callback,
-                        "Database query error: "
-                                + e.getMessage()
-                );
-
+                Log.e(TAG, "❌ [SQL ERROR]", e);
+                postFailure(callback, "Database query error: " + e.getMessage());
             } catch (Exception e) {
-
-                Log.e(TAG, "General Error", e);
-
-                postFailure(
-                        callback,
-                        "Error fetching IQC data: "
-                                + e.getMessage()
-                );
+                Log.e(TAG, "❌ [GENERAL ERROR]", e);
+                postFailure(callback, "Error fetching IQC data: " + e.getMessage());
             }
         });
     }
 
-    // ==========================================
-    // SUCCESS CALLBACK
-    // ==========================================
+    public interface DuplicateCheckCallback {
+        void onResult(boolean isDuplicate, String existingItemCode);
+    }
+
+    public static void checkSerialDuplicate(
+            final String serialNumber,
+            final DuplicateCheckCallback callback
+    ) {
+        final String cleanSerial = serialNumber != null ? serialNumber.trim() : "";
+        if (cleanSerial.isEmpty()) {
+            if (callback != null) callback.onResult(false, null);
+            return;
+        }
+
+        executor.execute(() -> {
+            String sql = "SELECT TOP 1 [item_code], [created_at] " +
+                    "FROM [iEMS].[dbo].[ve_iqc_rejection_item] " +
+                    "WHERE [serial_numbers] LIKE ?";
+
+            try (Connection connection = DatabaseConnection.getConnection();
+                 PreparedStatement stmt = connection.prepareStatement(sql)) {
+                stmt.setString(1, "%" + cleanSerial + "%");
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next()) {
+                        String itemCode = safeGetString(rs, "item_code", "Unknown");
+                        if (callback != null) {
+                            mainHandler.post(() -> callback.onResult(true, itemCode));
+                        }
+                        return;
+                    }
+                }
+                if (callback != null) {
+                    mainHandler.post(() -> callback.onResult(false, null));
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "❌ [DB ERROR] Error checking serial duplicate: " + e.getMessage(), e);
+                if (callback != null) {
+                    mainHandler.post(() -> callback.onResult(false, null));
+                }
+            }
+        });
+    }
+
+    private static String safeGetString(
+            ResultSet rs,
+            String columnName,
+            String defaultValue
+    ) {
+        try {
+            String val = rs.getString(columnName);
+            return (val != null && !val.trim().isEmpty())
+                    ? val.trim()
+                    : defaultValue;
+        } catch (SQLException ignored) {
+            return defaultValue;
+        }
+    }
+
+    private static double safeGetDouble(
+            ResultSet rs,
+            String columnName
+    ) {
+        try {
+            double val = rs.getDouble(columnName);
+            return rs.wasNull() ? 0.0 : val;
+        } catch (SQLException ignored) {
+            return 0.0;
+        }
+    }
 
     private static void postSuccess(
             final IqcDataCallback callback,
             final List<IqcItem> items
     ) {
-
         if (callback == null) return;
-
-        mainHandler.post(() ->
-                callback.onSuccess(items)
-        );
+        mainHandler.post(() -> callback.onSuccess(items));
     }
-
-    // ==========================================
-    // FAILURE CALLBACK
-    // ==========================================
 
     private static void postFailure(
             final IqcDataCallback callback,
             final String errorMessage
     ) {
-
         if (callback == null) return;
-
-        mainHandler.post(() ->
-                callback.onFailure(errorMessage)
-        );
+        mainHandler.post(() -> callback.onFailure(errorMessage));
     }
 }

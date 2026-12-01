@@ -4,8 +4,11 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.Log;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ImageView;
@@ -40,10 +43,13 @@ public class IQC extends BaseActivity {
     private CustomButton btnSubmit;
     private MaterialButton btnClear;
 
+    private final android.os.Handler scanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable scanRunnable;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         setContentView(R.layout.activity_iqc);
 
         initViews();
@@ -58,7 +64,7 @@ public class IQC extends BaseActivity {
             etScanInput.setShowSoftInputOnFocus(false);
             etScanInput.requestFocus();
         }
-        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         hideKeyboard();
     }
 
@@ -105,14 +111,46 @@ public class IQC extends BaseActivity {
                     if (tilScanInput != null) {
                         tilScanInput.setError(null);
                     }
+                    String text = s != null ? s.toString() : "";
+                    if (text.contains("\n") || text.contains("\r")) {
+                        if (scanRunnable != null) {
+                            scanHandler.removeCallbacks(scanRunnable);
+                        }
+                        processScanData();
+                    }
                 }
 
                 @Override
-                public void afterTextChanged(Editable s) {}
+                public void afterTextChanged(Editable s) {
+                    String text = s != null ? s.toString().trim() : "";
+                    text = text.replace("\n", "").replace("\r", "").trim();
+
+                    if (scanRunnable != null) {
+                        scanHandler.removeCallbacks(scanRunnable);
+                    }
+
+                    // Auto-trigger scan if text length >= 3 after 350ms (handles scanners without newline suffix)
+                    if (text.length() >= 3) {
+                        scanRunnable = () -> processScanData();
+                        scanHandler.postDelayed(scanRunnable, 350);
+                    }
+                }
+            });
+
+            etScanInput.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_ENTER) {
+                    processScanData();
+                    return true;
+                }
+                return false;
             });
 
             etScanInput.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                if (actionId == EditorInfo.IME_ACTION_DONE
+                        || actionId == EditorInfo.IME_ACTION_GO
+                        || actionId == EditorInfo.IME_ACTION_SEARCH
+                        || actionId == EditorInfo.IME_ACTION_UNSPECIFIED
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
                     processScanData();
                     return true;
                 }
@@ -132,6 +170,7 @@ public class IQC extends BaseActivity {
     private void processScanData() {
         hideKeyboard();
         String scannedIqcNo = etScanInput != null && etScanInput.getText() != null ? etScanInput.getText().toString().trim() : "";
+        scannedIqcNo = scannedIqcNo.replace("\n", "").replace("\r", "").trim();
 
         if (TextUtils.isEmpty(scannedIqcNo)) {
             if (tilScanInput != null) {
@@ -140,15 +179,19 @@ public class IQC extends BaseActivity {
             return;
         }
 
+        Log.i("IqcApi", "📲 [BARCODE SCANNED] Processing scan input: '" + scannedIqcNo + "'");
+
         // Fetch item data from server table ve_iqc_items
         IqcApi.fetchIqcItemData(scannedIqcNo, new IqcApi.IqcDataCallback() {
             @Override
             public void onSuccess(List<IqcApi.IqcItem> items) {
+                Log.i("IqcApi", "🎉 [IQC SUCCESS] Loaded " + items.size() + " items for screen display.");
                 displayIqcItems(items);
             }
 
             @Override
             public void onFailure(String errorMessage) {
+                Log.e("IqcApi", "❌ [IQC FAILURE] " + errorMessage);
                 clearIqcCards();
                 if (tilScanInput != null) {
                     tilScanInput.setError(errorMessage);
@@ -207,24 +250,50 @@ public class IQC extends BaseActivity {
 
             cardView.setTag(item);
 
-            final int requiredCount = Math.max(1, (int) Math.ceil(item.getRejectedQty()));
+            final int requiredCount = Math.max(1, (int) Math.ceil(item.getRejectedQty() > 0 ? item.getRejectedQty() : item.getReceivedQty()));
             final boolean[] isFormatting = {false};
 
             // Attach TextWatcher to Multiline Serial Area for Duplicate & Max Quantity Restriction
             if (etSerialTextArea != null) {
+                final String[] lastValidText = { etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "" };
+
                 etSerialTextArea.addTextChangedListener(new TextWatcher() {
                     @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                        if (!isFormatting[0]) {
+                            lastValidText[0] = s != null ? s.toString() : "";
+                        }
+                    }
 
                     @Override
                     public void onTextChanged(CharSequence s, int start, int before, int count) {
                         if (isFormatting[0]) return;
 
-                        String raw = s != null ? s.toString() : "";
-                        String[] lines = raw.split("\\r?\\n");
-
+                        String currentText = s != null ? s.toString() : "";
+                        String[] lines = currentText.split("\\r?\\n");
                         List<String> validSerials = new ArrayList<>();
                         Set<String> uniqueSerials = new HashSet<>();
+
+                        // Collect serials already used in OTHER cards on the screen (Cross-Card Duplicate Validation)
+                        Set<String> globalScannedSerials = new HashSet<>();
+                        if (containerIqcItems != null) {
+                            for (int c = 0; c < containerIqcItems.getChildCount(); c++) {
+                                View otherCard = containerIqcItems.getChildAt(c);
+                                if (otherCard != cardView) { // skip current card
+                                    TextInputEditText otherEt = otherCard.findViewById(R.id.etSerialTextArea);
+                                    if (otherEt != null && otherEt.getText() != null) {
+                                        String otherRaw = otherEt.getText().toString();
+                                        for (String ol : otherRaw.split("\\r?\\n")) {
+                                            String ot = ol.trim();
+                                            if (!ot.isEmpty()) {
+                                                globalScannedSerials.add(ot.toLowerCase());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         String duplicateFound = null;
                         boolean quantityExceeded = false;
 
@@ -232,7 +301,7 @@ public class IQC extends BaseActivity {
                             String trimmed = l.trim();
                             if (!trimmed.isEmpty()) {
                                 String lower = trimmed.toLowerCase();
-                                if (uniqueSerials.contains(lower)) {
+                                if (uniqueSerials.contains(lower) || globalScannedSerials.contains(lower)) {
                                     duplicateFound = trimmed;
                                 } else if (validSerials.size() >= requiredCount) {
                                     quantityExceeded = true;
@@ -243,49 +312,106 @@ public class IQC extends BaseActivity {
                             }
                         }
 
-                        // If a duplicate or excess scan is detected, rewrite clean text area
-                        if (duplicateFound != null || quantityExceeded) {
-                            isFormatting[0] = true;
-
-                            StringBuilder sb = new StringBuilder();
-                            for (String serial : validSerials) {
-                                sb.append(serial).append("\n");
-                            }
-
-                            etSerialTextArea.setText(sb.toString());
-                            etSerialTextArea.setSelection(sb.length());
-                            isFormatting[0] = false;
-
-                            if (duplicateFound != null) {
-                                Toast.makeText(IQC.this, "Duplicate Serial: '" + duplicateFound + "' already scanned!", Toast.LENGTH_SHORT).show();
-                            } else {
-                                Toast.makeText(IQC.this, "Cannot scan more than " + requiredCount + " serial numbers!", Toast.LENGTH_SHORT).show();
-                            }
-                        }
-
+                        // Update header count immediately based on validSerials
                         int currentCount = validSerials.size();
-
                         if (tvSerialHeader != null) {
                             tvSerialHeader.setText("Scan Serial Numbers (" + currentCount + " / " + requiredCount + " scanned):");
                         }
+
+                        // INSTANT BLOCKING: If a duplicate or excess scan is detected, instantly revert to last valid text
+                        if (duplicateFound != null || quantityExceeded) {
+                            isFormatting[0] = true;
+                            etSerialTextArea.setText(lastValidText[0]);
+                            etSerialTextArea.setSelection(lastValidText[0].length());
+                            isFormatting[0] = false;
+
+                            // Re-update header to last valid count
+                            String[] oldLines = lastValidText[0].split("\\r?\\n");
+                            int oldValidCount = 0;
+                            for (String ol : oldLines) {
+                                if (!ol.trim().isEmpty()) oldValidCount++;
+                            }
+                            if (tvSerialHeader != null) {
+                                tvSerialHeader.setText("Scan Serial Numbers (" + oldValidCount + " / " + requiredCount + " scanned):");
+                            }
+
+                            if (duplicateFound != null) {
+                                Toast.makeText(IQC.this, "Duplicate Serial: '" + duplicateFound + "' already scanned! Scan blocked.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(IQC.this, "Cannot scan more than " + requiredCount + " serial numbers!", Toast.LENGTH_SHORT).show();
+                            }
+                            return;
+                        }
+
+                        // If a barcode scanner inputs multiple characters at once (count > 1),
+                        // automatically append a newline so the cursor moves to the next line.
+                        if (count > 1 && s != null) {
+                            if (!currentText.endsWith("\n") && !currentText.endsWith("\r")) {
+                                isFormatting[0] = true;
+                                String updated = currentText + "\n";
+                                etSerialTextArea.setText(updated);
+                                etSerialTextArea.setSelection(updated.length());
+                                lastValidText[0] = updated;
+                                isFormatting[0] = false;
+                                return;
+                            }
+                        }
+
+                        // Update last valid text
+                        lastValidText[0] = currentText;
 
                         if (tilSerialTextArea != null) {
                             tilSerialTextArea.setError(null);
                         }
 
-                        // Auto-scroll text area to show the latest scanned line
-                        etSerialTextArea.post(() -> {
-                            if (etSerialTextArea.getLayout() != null) {
-                                int scrollAmount = etSerialTextArea.getLayout().getLineTop(etSerialTextArea.getLineCount()) - etSerialTextArea.getHeight();
-                                if (scrollAmount > 0) {
-                                    etSerialTextArea.scrollTo(0, scrollAmount);
+                        // Check database for duplicate serials asynchronously while scanning
+                        for (String serial : validSerials) {
+                            IqcApi.checkSerialDuplicate(serial, (isDuplicate, existingItemCode) -> {
+                                if (isDuplicate) {
+                                    Toast.makeText(IQC.this, "Duplicate Serial: '" + serial + "' already exists in database (Item: " + existingItemCode + ")!", Toast.LENGTH_LONG).show();
+
+                                    String currentRaw = etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "";
+                                    String[] currentLines = currentRaw.split("\\r?\\n");
+                                    List<String> updatedSerials = new ArrayList<>();
+                                    for (String cl : currentLines) {
+                                        String trimmedCl = cl.trim();
+                                        if (!trimmedCl.isEmpty() && !trimmedCl.equalsIgnoreCase(serial)) {
+                                            updatedSerials.add(trimmedCl);
+                                        }
+                                    }
+
+                                    isFormatting[0] = true;
+                                    StringBuilder sb = new StringBuilder();
+                                    for (String sVal : updatedSerials) {
+                                        sb.append(sVal).append("\n");
+                                    }
+                                    etSerialTextArea.setText(sb.toString());
+                                    etSerialTextArea.setSelection(sb.length());
+                                    lastValidText[0] = etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "";
+                                    isFormatting[0] = false;
+
+                                    if (tilSerialTextArea != null) {
+                                        tilSerialTextArea.setError("Serial '" + serial + "' already saved in DB.");
+                                    }
                                 }
-                            }
-                        });
+                            });
+                        }
                     }
 
                     @Override
                     public void afterTextChanged(Editable s) {}
+                });
+            }
+
+            // Auto-scroll text area to show the latest scanned line
+            if (etSerialTextArea != null) {
+                etSerialTextArea.post(() -> {
+                    if (etSerialTextArea.getLayout() != null) {
+                        int scrollAmount = etSerialTextArea.getLayout().getLineTop(etSerialTextArea.getLineCount()) - etSerialTextArea.getHeight();
+                        if (scrollAmount > 0) {
+                            etSerialTextArea.scrollTo(0, scrollAmount);
+                        }
+                    }
                 });
             }
 
@@ -309,6 +435,10 @@ public class IQC extends BaseActivity {
 
                         if (layoutSerialInputs != null) {
                             layoutSerialInputs.setVisibility(isSerialized ? View.VISIBLE : View.GONE);
+                        }
+
+                        if (isSerialized && tvSerialHeader != null) {
+                            tvSerialHeader.setText("Scan Serial Numbers (0 / " + requiredCount + " scanned):");
                         }
 
                         if (isSerialized && etSerialTextArea != null) {
