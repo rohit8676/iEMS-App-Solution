@@ -166,6 +166,23 @@ public class IqcApi {
 
                 Log.i(TAG, "🔌 [DB CONNECTED] Connection established successfully. Searching for: '" + cleanNumber + "'");
 
+                // Check if already saved in ve_iqc_rejection by inward_no or iqc_no
+                String checkExistingRejectionSql = "SELECT TOP 1 [id], [inward_no], [iqc_no] FROM [iEMS].[dbo].[ve_iqc_rejection] " +
+                        "WHERE LOWER(RTRIM(LTRIM([inward_no]))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "   OR LOWER(RTRIM(LTRIM([iqc_no]))) = LOWER(RTRIM(LTRIM(?)))";
+
+                try (PreparedStatement checkRejStmt = connection.prepareStatement(checkExistingRejectionSql)) {
+                    checkRejStmt.setString(1, cleanNumber);
+                    checkRejStmt.setString(2, cleanNumber);
+                    try (ResultSet checkRejRs = checkRejStmt.executeQuery()) {
+                        if (checkRejRs.next()) {
+                            Log.w(TAG, "⚠️ [DUPLICATE REJECTION] Rejection data already saved for inward/iqc no: " + cleanNumber);
+                            postFailure(callback, "Duplicate Entry! Rejection data for Inward/IQC No '" + cleanNumber + "' has already been saved.");
+                            return;
+                        }
+                    }
+                }
+
                 // ==========================================
                 // STEP 1 & 2: FIND INWARD & VERIFY STATUS == 'iqc_completed'
                 // ==========================================

@@ -95,14 +95,14 @@ public class IqcApi_postdata {
                 // 2c. Validate duplicate Serial Numbers in ve_iqc_rejection_item
                 String checkSerialSql = "SELECT TOP 1 [item_code], [serial_numbers] " +
                         "FROM [iEMS].[dbo].[ve_iqc_rejection_item] " +
-                        "WHERE [serial_numbers] LIKE ?";
+                        "WHERE [serial_numbers] = ?";
 
                 try (PreparedStatement stmtSerial = connection.prepareStatement(checkSerialSql)) {
                     for (IqcApi.IqcItem item : items) {
                         if (item.isSerialized() && item.getSerialNumbers() != null) {
                             for (String sn : item.getSerialNumbers()) {
                                 if (sn != null && !sn.trim().isEmpty()) {
-                                    stmtSerial.setString(1, "%" + sn.trim() + "%");
+                                    stmtSerial.setString(1, sn.trim());
                                     try (ResultSet rsSerial = stmtSerial.executeQuery()) {
                                         if (rsSerial.next()) {
                                             String existingItem = rsSerial.getString("item_code");
@@ -157,34 +157,39 @@ public class IqcApi_postdata {
                 Log.d(TAG, "Created ve_iqc_rejection Header ID: " + rejectionId);
 
                 // 5. Insert child items into ve_iqc_rejection_item (Detail Table)
+                // If item is serialized, store each serial number in a separate record/row.
                 String insertItemSql = "INSERT INTO [iEMS].[dbo].[ve_iqc_rejection_item] " +
                         "([rejection_id], [iqc_no], [item_code], [item_name], [rejected_qty], " +
-                        "[serialization_type], [serial_numbers], [rejection_reason], [created_at]) " +
+                        "[serialization_type], [serial_numbers], [uom], [created_at]) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, GETDATE())";
 
                 try (PreparedStatement itemStmt = connection.prepareStatement(insertItemSql)) {
                     for (IqcApi.IqcItem item : items) {
-                        itemStmt.setInt(1, rejectionId);
-                        itemStmt.setString(2, cleanScannedNo);
-                        itemStmt.setString(3, item.getItemCode());
-                        itemStmt.setString(4, item.getItemName());
-                        itemStmt.setDouble(5, item.getRejectedQty());
-                        itemStmt.setString(6, item.isSerialized() ? "Serialized" : "Non-Serialized");
-
-                        // Format serial numbers if serialized
                         if (item.isSerialized() && item.getSerialNumbers() != null && !item.getSerialNumbers().isEmpty()) {
-                            StringBuilder sb = new StringBuilder();
-                            for (int i = 0; i < item.getSerialNumbers().size(); i++) {
-                                if (i > 0) sb.append(", ");
-                                sb.append(item.getSerialNumbers().get(i));
+                            for (String sn : item.getSerialNumbers()) {
+                                if (sn != null && !sn.trim().isEmpty()) {
+                                    itemStmt.setInt(1, rejectionId);
+                                    itemStmt.setString(2, cleanScannedNo);
+                                    itemStmt.setString(3, item.getItemCode());
+                                    itemStmt.setString(4, item.getItemName());
+                                    itemStmt.setDouble(5, item.getRejectedQty());
+                                    itemStmt.setString(6, "Serialized");
+                                    itemStmt.setString(7, sn.trim());
+                                    itemStmt.setString(8, item.getUom());
+                                    itemStmt.addBatch();
+                                }
                             }
-                            itemStmt.setString(7, sb.toString());
                         } else {
+                            itemStmt.setInt(1, rejectionId);
+                            itemStmt.setString(2, cleanScannedNo);
+                            itemStmt.setString(3, item.getItemCode());
+                            itemStmt.setString(4, item.getItemName());
+                            itemStmt.setDouble(5, item.getRejectedQty());
+                            itemStmt.setString(6, "Non-Serialized");
                             itemStmt.setString(7, null);
+                            itemStmt.setString(8, item.getUom());
+                            itemStmt.addBatch();
                         }
-
-                        itemStmt.setString(8, item.getRejectionMessage());
-                        itemStmt.addBatch();
                     }
                     itemStmt.executeBatch();
                 }
@@ -237,7 +242,7 @@ public class IqcApi_postdata {
                 "    [rejected_qty] DECIMAL(18,2) NULL, " +
                 "    [serialization_type] NVARCHAR(50) NULL, " +
                 "    [serial_numbers] NVARCHAR(MAX) NULL, " +
-                "    [rejection_reason] NVARCHAR(500) NULL, " +
+                "    [uom] NVARCHAR(50) NULL, " +
                 "    [created_at] DATETIME DEFAULT GETDATE(), " +
                 "    FOREIGN KEY ([rejection_id]) REFERENCES [dbo].[ve_iqc_rejection]([id]) ON DELETE CASCADE " +
                 "); " +
