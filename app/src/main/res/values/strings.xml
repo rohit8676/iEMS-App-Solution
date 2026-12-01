@@ -53,7 +53,7 @@
     <!-- RM Mapping Module String -->
     <string name="rm_title">RM Rack Mapping</string>
     <string name="rm_subtitle">Raw Material Rack Mapping</string>
-    <string name="scan_batch_hint">Scan Batch</string>
+    <string name="scan_batch_hint">Scan Batch Barcode</string>
 
 
     <!-- FG Bin Module String -->
