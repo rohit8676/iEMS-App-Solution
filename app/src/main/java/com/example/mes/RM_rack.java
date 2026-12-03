@@ -19,6 +19,7 @@ import android.widget.Toast;
 
 import com.example.mes.api.rm_rack.rm_rack_api;
 import com.example.mes.components.CustomButton;
+import com.example.mes.components.RoundedProgressBar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
@@ -36,6 +37,7 @@ public class RM_rack extends BaseActivity {
     private View layoutBottomActions;
     private CustomButton btnSubmit;
     private MaterialButton btnClear;
+    private RoundedProgressBar progressBar;
 
     private MaterialAutoCompleteTextView actvAssignRack;
     private TextInputLayout tilAssignRack;
@@ -76,6 +78,7 @@ public class RM_rack extends BaseActivity {
         layoutBottomActions = findViewById(R.id.layoutBottomActions);
         btnSubmit = findViewById(R.id.btnSubmit);
         btnClear = findViewById(R.id.btnClear);
+        progressBar = findViewById(R.id.progressBar);
     }
 
     private void setupAutoFocus() {
@@ -87,9 +90,15 @@ public class RM_rack extends BaseActivity {
     }
 
     private void loadActiveRacks() {
+        if (progressBar != null) {
+            progressBar.show();
+        }
         rm_rack_api.fetchActiveRacks(new rm_rack_api.RackListCallback() {
             @Override
             public void onSuccess(List<String> racks) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 activeRacks = racks;
                 Log.i("RM_rack", "Loaded " + activeRacks.size() + " active racks from ve_racks.");
                 if (actvAssignRack != null) {
@@ -100,6 +109,9 @@ public class RM_rack extends BaseActivity {
 
             @Override
             public void onFailure(String errorMessage) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.e("RM_rack", "Failed to load active racks: " + errorMessage);
             }
         });
@@ -199,9 +211,16 @@ public class RM_rack extends BaseActivity {
 
         Log.i("RM_rack", "📲 [BATCH BARCODE SCANNED] Processing scan input: '" + scannedBatch + "'");
 
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
         rm_rack_api.fetchBatchData(scannedBatch, new rm_rack_api.BatchDataCallback() {
             @Override
             public void onSuccess(rm_rack_api.RmBatchItem batchItem) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.i("RM_rack", "🎉 [BATCH SUCCESS] Loaded batch: " + batchItem.getBatchNo());
                 currentBatchItem = batchItem;
                 displayBatchDetails(batchItem);
@@ -212,11 +231,20 @@ public class RM_rack extends BaseActivity {
 
             @Override
             public void onFailure(String errorMessage) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.e("RM_rack", "❌ [BATCH FAILURE] " + errorMessage);
                 clearBatchCard();
                 if (tilScanBatch != null) {
-                    tilScanBatch.setError(errorMessage);
+                    tilScanBatch.setError(null);
                 }
+                Toast.makeText(RM_rack.this, errorMessage, Toast.LENGTH_LONG).show();
+                if (etScanBatch != null) {
+                    etScanBatch.setText("");
+                    etScanBatch.requestFocus();
+                }
+                hideKeyboard();
             }
         });
     }
@@ -283,15 +311,25 @@ public class RM_rack extends BaseActivity {
             tilAssignRack.setError(null);
         }
 
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
         rm_rack_api.updateBatchRack(currentBatchItem.getBatchNo(), selectedRack, new rm_rack_api.UpdateCallback() {
             @Override
             public void onSuccess(String message) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Toast.makeText(RM_rack.this, message, Toast.LENGTH_LONG).show();
                 clearInput();
             }
 
             @Override
             public void onFailure(String errorMessage) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Toast.makeText(RM_rack.this, errorMessage, Toast.LENGTH_LONG).show();
             }
         });

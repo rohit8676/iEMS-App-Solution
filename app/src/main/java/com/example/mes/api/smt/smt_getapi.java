@@ -25,19 +25,22 @@ public class smt_getapi {
     public static class SmtItem {
         private final String itemCode;
         private final String itemName;
+        private final String uom;
 
         private boolean isSelected = false;
         private boolean isSerialized = false;
         private double rejectionQty = 1.0;
         private List<String> serialNumbers = new ArrayList<>();
 
-        public SmtItem(String itemCode, String itemName) {
+        public SmtItem(String itemCode, String itemName, String uom) {
             this.itemCode = itemCode != null ? itemCode.trim() : "N/A";
             this.itemName = itemName != null ? itemName.trim() : "N/A";
+            this.uom = uom != null && !uom.trim().isEmpty() ? uom.trim() : "Pcs";
         }
 
         public String getItemCode() { return itemCode; }
         public String getItemName() { return itemName; }
+        public String getUom() { return uom; }
 
         public boolean isSelected() { return isSelected; }
         public void setSelected(boolean selected) { isSelected = selected; }
@@ -93,7 +96,7 @@ public class smt_getapi {
                     }
                 }
 
-                String query = "SELECT i.[item_code], i.[item_name] " +
+                String query = "SELECT i.[item_code], i.[item_name], i.[uom] " +
                         "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
                         "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
                         "WHERE r.[req_no] = ?";
@@ -103,7 +106,7 @@ public class smt_getapi {
                     statement.setString(1, cleanReqNo);
                     resultSet = statement.executeQuery();
                 } catch (SQLException e) {
-                    Log.w(TAG, "Join query failed, trying fallback: " + e.getMessage());
+                    Log.w(TAG, "Query with uom failed, trying fallback: " + e.getMessage());
                     String fallbackQuery = "SELECT i.[item_code], i.[item_name] " +
                             "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
                             "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
@@ -116,8 +119,12 @@ public class smt_getapi {
                 while (resultSet.next()) {
                     String itemCode = getResultSetString(resultSet, "item_code");
                     String itemName = getResultSetString(resultSet, "item_name");
+                    String uom = "Pcs";
+                    try {
+                        uom = getResultSetString(resultSet, "uom");
+                    } catch (Exception ignored) {}
 
-                    items.add(new SmtItem(itemCode, itemName));
+                    items.add(new SmtItem(itemCode, itemName, uom));
                 }
 
                 if (!items.isEmpty()) {

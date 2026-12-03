@@ -24,6 +24,7 @@ import com.example.mes.api.mi.mi_getapi;
 import com.example.mes.api.mi.mi_postapi;
 import com.example.mes.components.CustomButton;
 import com.example.mes.components.CustomOptionPopup;
+import com.example.mes.components.RoundedProgressBar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
@@ -46,6 +47,7 @@ public class MI extends BaseActivity {
     private View layoutBottomActions;
     private CustomButton btnSubmit;
     private MaterialButton btnClear;
+    private RoundedProgressBar progressBar;
 
     private final android.os.Handler scanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable scanRunnable;
@@ -87,6 +89,7 @@ public class MI extends BaseActivity {
         layoutBottomActions = findViewById(R.id.layoutBottomActions);
         btnSubmit = findViewById(R.id.btnSubmit);
         btnClear = findViewById(R.id.btnClear);
+        progressBar = findViewById(R.id.progressBar);
     }
 
     private void setupDropdown() {
@@ -96,6 +99,14 @@ public class MI extends BaseActivity {
             actvSelectProcess.setAdapter(adapter);
             actvSelectProcess.setText("AOI", false); // Default selection
             actvSelectProcess.setDropDownHeight(dpToPx(120)); // Compact dropdown popup list height
+
+            actvSelectProcess.setOnItemClickListener((parent, view, position, id) -> {
+                clearInput();
+                if (etScanInput != null) {
+                    etScanInput.requestFocus();
+                }
+                hideKeyboard();
+            });
         }
     }
 
@@ -189,7 +200,6 @@ public class MI extends BaseActivity {
 
     private void processScanData() {
         if (isScanLocked) {
-            Toast.makeText(this, "Please wait 5 seconds before scanning again.", Toast.LENGTH_SHORT).show();
             if (etScanInput != null) {
                 etScanInput.setText("");
             }
@@ -212,7 +222,6 @@ public class MI extends BaseActivity {
         if (etScanInput != null) {
             etScanInput.setEnabled(false);
         }
-        Toast.makeText(this, "Scan received. Please wait 5 seconds...", Toast.LENGTH_SHORT).show();
 
         scanUnlockRunnable = () -> {
             isScanLocked = false;
@@ -229,9 +238,16 @@ public class MI extends BaseActivity {
 
         Log.i("MI", "📲 [REQUISITION SCANNED] Processing req_no: '" + finalReqNo + "' for process: '" + processName + "'");
 
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
         mi_getapi.fetchMiRequisitionData(finalReqNo, processName, new mi_getapi.MiDataCallback() {
             @Override
             public void onSuccess(List<mi_getapi.MiItem> items) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.i("MI", "🎉 [MI SUCCESS] Loaded " + items.size() + " items for requisition: " + finalReqNo);
                 displayMiItems(items);
                 if (layoutBottomActions != null) {
@@ -241,11 +257,20 @@ public class MI extends BaseActivity {
 
             @Override
             public void onFailure(String errorMessage) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.e("MI", "❌ [MI FAILURE] " + errorMessage);
                 clearMiCards();
                 if (tilScanInput != null) {
-                    tilScanInput.setError(errorMessage);
+                    tilScanInput.setError(null);
                 }
+                Toast.makeText(MI.this, errorMessage, Toast.LENGTH_LONG).show();
+                if (etScanInput != null) {
+                    etScanInput.setText("");
+                    etScanInput.requestFocus();
+                }
+                hideKeyboard();
             }
         });
     }
@@ -272,6 +297,11 @@ public class MI extends BaseActivity {
 
             if (tvItemDetails != null) {
                 tvItemDetails.setText(item.getItemCode() + " - " + item.getItemName());
+            }
+
+            TextView tvItemUom = cardView.findViewById(R.id.tvItemUom);
+            if (tvItemUom != null) {
+                tvItemUom.setText("UOM: " + item.getUom());
             }
 
             if (etRejectionQty != null) {
@@ -529,15 +559,25 @@ public class MI extends BaseActivity {
 
         Log.i("MI", "🚀 [POSTING MI REJECTION] Saving rejection for req_no: " + scannedReqNo + " with " + itemList.size() + " items.");
 
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
         mi_postapi.postMiRejectionData(scannedReqNo, processName, createdBy, itemList, new mi_postapi.PostCallback() {
             @Override
             public void onSuccess(String message) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Toast.makeText(MI.this, message, Toast.LENGTH_LONG).show();
                 clearInput();
             }
 
             @Override
             public void onFailure(String errorMessage) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Toast.makeText(MI.this, errorMessage, Toast.LENGTH_LONG).show();
                 Log.e("MI", "❌ [POST MI FAILURE] " + errorMessage);
             }

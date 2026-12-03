@@ -145,11 +145,10 @@ public class smt_postapi {
                 Log.d(TAG, "Created ve_smt_rejection Header ID: " + rejectionId);
 
                 // 5. Insert child items into ve_smt_rejection_items (Detail Table)
-                // If item is serialized, store each serial number in a separate record/row.
                 String insertItemSql = "INSERT INTO [iEMS].[dbo].[ve_smt_rejection_items] " +
                         "([rejection_id], [req_no], [item_code], [item_name], [rejection_qty], " +
-                        "[serialization_type], [serial_numbers], [created_at]) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, GETDATE())";
+                        "[serialization_type], [serial_numbers], [uom], [created_at]) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, GETDATE())";
 
                 try (PreparedStatement itemStmt = connection.prepareStatement(insertItemSql)) {
                     for (smt_getapi.SmtItem item : items) {
@@ -163,6 +162,7 @@ public class smt_postapi {
                                     itemStmt.setDouble(5, item.getRejectionQty());
                                     itemStmt.setString(6, "Serialized");
                                     itemStmt.setString(7, sn.trim());
+                                    itemStmt.setString(8, item.getUom());
                                     itemStmt.addBatch();
                                 }
                             }
@@ -174,6 +174,7 @@ public class smt_postapi {
                             itemStmt.setDouble(5, item.getRejectionQty());
                             itemStmt.setString(6, "Non-Serialized");
                             itemStmt.setString(7, null);
+                            itemStmt.setString(8, item.getUom());
                             itemStmt.addBatch();
                         }
                     }
@@ -219,6 +220,7 @@ public class smt_postapi {
                 "    [rejection_qty] DECIMAL(18,2) NULL, " +
                 "    [serialization_type] NVARCHAR(50) NULL, " +
                 "    [serial_numbers] NVARCHAR(MAX) NULL, " +
+                "    [uom] NVARCHAR(50) NULL, " +
                 "    [created_at] DATETIME DEFAULT GETDATE(), " +
                 "    FOREIGN KEY ([rejection_id]) REFERENCES [dbo].[ve_smt_rejection]([id]) ON DELETE CASCADE " +
                 "); " +
@@ -227,6 +229,12 @@ public class smt_postapi {
         try (Statement stmt = connection.createStatement()) {
             stmt.executeUpdate(createHeaderTableSql);
             stmt.executeUpdate(createItemTableSql);
+        }
+
+        try (Statement altStmt = connection.createStatement()) {
+            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_smt_rejection_items] ADD [uom] NVARCHAR(50) NULL");
+        } catch (SQLException ignored) {
+            // Column already exists
         }
     }
 

@@ -60,9 +60,9 @@ public class mi_postapi {
                 final String cleanReqNo = scannedReqNo.trim();
                 final String currentProcess = processName != null ? processName : "AOI";
 
-                // 2a. Validate duplicate in mi_rejection for the same process
+                // 2a. Validate duplicate in ve_mi_rejection for the same process
                 String checkHeaderSql = "SELECT TOP 1 [id], [req_no] " +
-                        "FROM [iEMS].[dbo].[mi_rejection] " +
+                        "FROM [iEMS].[dbo].[ve_mi_rejection] " +
                         "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
                         "  AND LOWER(RTRIM(LTRIM([process_name]))) = LOWER(RTRIM(LTRIM(?)))";
 
@@ -77,10 +77,10 @@ public class mi_postapi {
                     }
                 }
 
-                // 2b. Validate duplicate Serial Numbers in mi_rejection_items for the same process
+                // 2b. Validate duplicate Serial Numbers in ve_mi_rejection_items for the same process
                 String checkSerialSql = "SELECT TOP 1 i.[item_code], i.[serial_numbers] " +
-                        "FROM [iEMS].[dbo].[mi_rejection_items] i " +
-                        "INNER JOIN [iEMS].[dbo].[mi_rejection] h ON i.[rejection_id] = h.[id] " +
+                        "FROM [iEMS].[dbo].[ve_mi_rejection_items] i " +
+                        "INNER JOIN [iEMS].[dbo].[ve_mi_rejection] h ON i.[rejection_id] = h.[id] " +
                         "WHERE i.[serial_numbers] = ? " +
                         "  AND LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?)))";
 
@@ -107,8 +107,8 @@ public class mi_postapi {
                 // 3. Start database transaction
                 connection.setAutoCommit(false);
 
-                // 4. Insert into mi_rejection (Header Table)
-                String insertHeaderSql = "INSERT INTO [iEMS].[dbo].[mi_rejection] " +
+                // 4. Insert into ve_mi_rejection (Header Table)
+                String insertHeaderSql = "INSERT INTO [iEMS].[dbo].[ve_mi_rejection] " +
                         "([req_no], [process_name], [created_by], [created_at]) " +
                         "OUTPUT INSERTED.id " +
                         "VALUES (?, ?, ?, GETDATE())";
@@ -141,13 +141,13 @@ public class mi_postapi {
                     return;
                 }
 
-                Log.d(TAG, "Created mi_rejection Header ID: " + rejectionId);
+                Log.d(TAG, "Created ve_mi_rejection Header ID: " + rejectionId);
 
-                // 5. Insert child items into mi_rejection_items (Detail Table)
-                String insertItemSql = "INSERT INTO [iEMS].[dbo].[mi_rejection_items] " +
+                // 5. Insert child items into ve_mi_rejection_items (Detail Table)
+                String insertItemSql = "INSERT INTO [iEMS].[dbo].[ve_mi_rejection_items] " +
                         "([rejection_id], [req_no], [item_code], [item_name], [rejection_qty], " +
-                        "[serialization_type], [serial_numbers], [created_at]) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, GETDATE())";
+                        "[serialization_type], [serial_numbers], [uom], [created_at]) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, GETDATE())";
 
                 try (PreparedStatement itemStmt = connection.prepareStatement(insertItemSql)) {
                     for (mi_getapi.MiItem item : items) {
@@ -161,6 +161,7 @@ public class mi_postapi {
                                     itemStmt.setDouble(5, item.getRejectionQty());
                                     itemStmt.setString(6, "Serialized");
                                     itemStmt.setString(7, sn.trim());
+                                    itemStmt.setString(8, item.getUom());
                                     itemStmt.addBatch();
                                 }
                             }
@@ -172,6 +173,7 @@ public class mi_postapi {
                             itemStmt.setDouble(5, item.getRejectionQty());
                             itemStmt.setString(6, "Non-Serialized");
                             itemStmt.setString(7, null);
+                            itemStmt.setString(8, item.getUom());
                             itemStmt.addBatch();
                         }
                     }
@@ -179,8 +181,8 @@ public class mi_postapi {
                 }
 
                 connection.commit();
-                Log.d(TAG, "Successfully saved MI Rejection Data to mi_rejection & mi_rejection_items for: " + cleanReqNo);
-                postSuccess(callback, "MI Rejection Data Saved Successfully into mi_rejection!");
+                Log.d(TAG, "Successfully saved MI Rejection Data to ve_mi_rejection & ve_mi_rejection_items for: " + cleanReqNo);
+                postSuccess(callback, "MI Rejection Data Saved Successfully into ve_mi_rejection!");
 
             } catch (Exception e) {
                 Log.e(TAG, "SQL Error while posting MI Rejection Data", e);
@@ -194,9 +196,9 @@ public class mi_postapi {
 
     private static void ensureTablesExist(Connection connection) throws SQLException {
         String createHeaderTableSql =
-                "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[mi_rejection]') AND type in (N'U')) " +
+                "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ve_mi_rejection]') AND type in (N'U')) " +
                 "BEGIN " +
-                "CREATE TABLE [dbo].[mi_rejection] ( " +
+                "CREATE TABLE [dbo].[ve_mi_rejection] ( " +
                 "    [id] INT IDENTITY(1,1) PRIMARY KEY, " +
                 "    [req_no] NVARCHAR(100) NULL, " +
                 "    [process_name] NVARCHAR(100) NULL, " +
@@ -206,9 +208,9 @@ public class mi_postapi {
                 "END";
 
         String createItemTableSql =
-                "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[mi_rejection_items]') AND type in (N'U')) " +
+                "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ve_mi_rejection_items]') AND type in (N'U')) " +
                 "BEGIN " +
-                "CREATE TABLE [dbo].[mi_rejection_items] ( " +
+                "CREATE TABLE [dbo].[ve_mi_rejection_items] ( " +
                 "    [id] INT IDENTITY(1,1) PRIMARY KEY, " +
                 "    [rejection_id] INT NULL, " +
                 "    [req_no] NVARCHAR(100) NULL, " +
@@ -217,14 +219,21 @@ public class mi_postapi {
                 "    [rejection_qty] DECIMAL(18,2) NULL, " +
                 "    [serialization_type] NVARCHAR(50) NULL, " +
                 "    [serial_numbers] NVARCHAR(MAX) NULL, " +
+                "    [uom] NVARCHAR(50) NULL, " +
                 "    [created_at] DATETIME DEFAULT GETDATE(), " +
-                "    FOREIGN KEY ([rejection_id]) REFERENCES [dbo].[mi_rejection]([id]) ON DELETE CASCADE " +
+                "    FOREIGN KEY ([rejection_id]) REFERENCES [dbo].[ve_mi_rejection]([id]) ON DELETE CASCADE " +
                 "); " +
                 "END";
 
         try (Statement stmt = connection.createStatement()) {
             stmt.executeUpdate(createHeaderTableSql);
             stmt.executeUpdate(createItemTableSql);
+        }
+
+        try (Statement altStmt = connection.createStatement()) {
+            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_mi_rejection_items] ADD [uom] NVARCHAR(50) NULL");
+        } catch (SQLException ignored) {
+            // Column already exists
         }
     }
 

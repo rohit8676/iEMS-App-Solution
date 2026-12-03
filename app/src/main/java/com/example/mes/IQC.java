@@ -23,6 +23,7 @@ import com.example.mes.api.iqc.IqcApi_postdata;
 import com.example.mes.api.login.UserSession;
 import com.example.mes.components.CustomButton;
 import com.example.mes.components.CustomOptionPopup;
+import com.example.mes.components.RoundedProgressBar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.textfield.TextInputEditText;
@@ -42,6 +43,7 @@ public class IQC extends BaseActivity {
     private View layoutBottomActions;
     private CustomButton btnSubmit;
     private MaterialButton btnClear;
+    private RoundedProgressBar progressBar;
 
     private final android.os.Handler scanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable scanRunnable;
@@ -76,6 +78,7 @@ public class IQC extends BaseActivity {
         layoutBottomActions = findViewById(R.id.layoutBottomActions);
         btnSubmit = findViewById(R.id.btnSubmit);
         btnClear = findViewById(R.id.btnClear);
+        progressBar = findViewById(R.id.progressBar);
     }
 
     private void setupAutoFocus() {
@@ -181,21 +184,37 @@ public class IQC extends BaseActivity {
 
         Log.i("IqcApi", "📲 [BARCODE SCANNED] Processing scan input: '" + scannedIqcNo + "'");
 
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
         // Fetch item data from server table ve_iqc_items
         IqcApi.fetchIqcItemData(scannedIqcNo, new IqcApi.IqcDataCallback() {
             @Override
             public void onSuccess(List<IqcApi.IqcItem> items) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.i("IqcApi", "🎉 [IQC SUCCESS] Loaded " + items.size() + " items for screen display.");
                 displayIqcItems(items);
             }
 
             @Override
             public void onFailure(String errorMessage) {
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Log.e("IqcApi", "❌ [IQC FAILURE] " + errorMessage);
                 clearIqcCards();
                 if (tilScanInput != null) {
-                    tilScanInput.setError(errorMessage);
+                    tilScanInput.setError(null);
                 }
+                Toast.makeText(IQC.this, errorMessage, Toast.LENGTH_LONG).show();
+                if (etScanInput != null) {
+                    etScanInput.setText("");
+                    etScanInput.requestFocus();
+                }
+                hideKeyboard();
             }
         });
     }
@@ -553,6 +572,9 @@ public class IQC extends BaseActivity {
         if (btnSubmit != null) {
             btnSubmit.setLoading(true);
         }
+        if (progressBar != null) {
+            progressBar.show();
+        }
 
         String username = UserSession.getUsername(this);
 
@@ -563,6 +585,9 @@ public class IQC extends BaseActivity {
                 if (btnSubmit != null) {
                     btnSubmit.setLoading(false);
                 }
+                if (progressBar != null) {
+                    progressBar.hide();
+                }
                 Toast.makeText(IQC.this, message, Toast.LENGTH_LONG).show();
                 clearInput();
             }
@@ -571,6 +596,9 @@ public class IQC extends BaseActivity {
             public void onFailure(String errorMessage) {
                 if (btnSubmit != null) {
                     btnSubmit.setLoading(false);
+                }
+                if (progressBar != null) {
+                    progressBar.hide();
                 }
                 Toast.makeText(IQC.this, "Failed to submit: " + errorMessage, Toast.LENGTH_LONG).show();
             }

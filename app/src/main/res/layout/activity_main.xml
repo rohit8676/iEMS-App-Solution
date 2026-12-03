@@ -137,13 +137,14 @@
                 app:layout_constraintStart_toEndOf="@id/cardRmRack"
                 app:layout_constraintTop_toTopOf="@id/cardRmRack" />
 
-            <!-- Row 3: FG Bin Mapping -->
+            <!-- Row 3: FG Bin Mapping (Hidden for next version) -->
             <com.example.mes.components.CustomDataCard
                 android:id="@+id/cardFgBin"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:layout_marginEnd="6dp"
+                android:visibility="gone"
                 app:cardBackgroundColor="@color/fg_card_bg"
                 app:cardTitle="@string/fg_bin_title"
                 app:cardTitleTextColor="@color/fg_text_title"
@@ -160,6 +161,7 @@
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_marginStart="6dp"
+                android:visibility="gone"
                 app:layout_constraintBottom_toBottomOf="@id/cardFgBin"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_weight="1"

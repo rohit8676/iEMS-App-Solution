@@ -25,19 +25,22 @@ public class mi_getapi {
     public static class MiItem {
         private final String itemCode;
         private final String itemName;
+        private final String uom;
 
         private boolean isSelected = false;
         private boolean isSerialized = false;
         private double rejectionQty = 1.0;
         private List<String> serialNumbers = new ArrayList<>();
 
-        public MiItem(String itemCode, String itemName) {
+        public MiItem(String itemCode, String itemName, String uom) {
             this.itemCode = itemCode != null ? itemCode.trim() : "N/A";
             this.itemName = itemName != null ? itemName.trim() : "N/A";
+            this.uom = uom != null && !uom.trim().isEmpty() ? uom.trim() : "Pcs";
         }
 
         public String getItemCode() { return itemCode; }
         public String getItemName() { return itemName; }
+        public String getUom() { return uom; }
 
         public boolean isSelected() { return isSelected; }
         public void setSelected(boolean selected) { isSelected = selected; }
@@ -77,8 +80,8 @@ public class mi_getapi {
                     return;
                 }
 
-                // Validate if already saved in mi_rejection for same req_no and process_name
-                String checkExistingSql = "SELECT TOP 1 [id] FROM [iEMS].[dbo].[mi_rejection] " +
+                // Validate if already saved in ve_mi_rejection for same req_no and process_name
+                String checkExistingSql = "SELECT TOP 1 [id] FROM [iEMS].[dbo].[ve_mi_rejection] " +
                         "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
                         "  AND LOWER(RTRIM(LTRIM([process_name]))) = LOWER(RTRIM(LTRIM(?)))";
 
@@ -95,7 +98,7 @@ public class mi_getapi {
                     // Table might not exist yet; will be created on post
                 }
 
-                String query = "SELECT i.[item_code], i.[item_name] " +
+                String query = "SELECT i.[item_code], i.[item_name], i.[uom] " +
                         "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
                         "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
                         "WHERE r.[req_no] = ?";
@@ -105,8 +108,12 @@ public class mi_getapi {
                     statement.setString(1, cleanReqNo);
                     resultSet = statement.executeQuery();
                 } catch (SQLException e) {
-                    Log.w(TAG, "Query failed: " + e.getMessage());
-                    statement = connection.prepareStatement(query);
+                    Log.w(TAG, "Query with uom failed, trying fallback: " + e.getMessage());
+                    String fallbackQuery = "SELECT i.[item_code], i.[item_name] " +
+                            "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
+                            "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
+                            "WHERE r.[req_no] = ?";
+                    statement = connection.prepareStatement(fallbackQuery);
                     statement.setString(1, cleanReqNo);
                     resultSet = statement.executeQuery();
                 }
@@ -114,8 +121,12 @@ public class mi_getapi {
                 while (resultSet.next()) {
                     String itemCode = getResultSetString(resultSet, "item_code");
                     String itemName = getResultSetString(resultSet, "item_name");
+                    String uom = "Pcs";
+                    try {
+                        uom = getResultSetString(resultSet, "uom");
+                    } catch (Exception ignored) {}
 
-                    items.add(new MiItem(itemCode, itemName));
+                    items.add(new MiItem(itemCode, itemName, uom));
                 }
 
                 if (!items.isEmpty()) {
