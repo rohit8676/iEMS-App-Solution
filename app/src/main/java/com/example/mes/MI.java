@@ -71,6 +71,11 @@ public class MI extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!com.example.mes.api.login.role.hasAccess(UserSession.getUserRole(this), "mi")) {
+            Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         if (etScanInput != null) {
             etScanInput.setShowSoftInputOnFocus(false);
             etScanInput.requestFocus();

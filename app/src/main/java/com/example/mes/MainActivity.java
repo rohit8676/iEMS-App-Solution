@@ -7,6 +7,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.example.mes.api.login.UserSession;
+import com.example.mes.api.login.role;
 import com.example.mes.components.CustomDataCard;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -27,6 +28,32 @@ public class MainActivity extends BaseActivity {
 
         initViews();
         setupListeners();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateModuleVisibility();
+    }
+
+    private void updateModuleVisibility() {
+        String userRole = UserSession.getUserRole(this);
+
+        if (cardSmtProduction != null) {
+            cardSmtProduction.setVisibility(role.hasAccess(userRole, "smt") ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+        if (cardMiProduction != null) {
+            cardMiProduction.setVisibility(role.hasAccess(userRole, "mi") ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+        if (cardRmRack != null) {
+            cardRmRack.setVisibility(role.hasAccess(userRole, "rm") ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+        if (cardIqcInspection != null) {
+            cardIqcInspection.setVisibility(role.hasAccess(userRole, "iqc") ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+        if (cardFgBin != null) {
+            cardFgBin.setVisibility(android.view.View.GONE); // FG Bin hidden for now
+        }
     }
 
     private void initViews() {
@@ -50,6 +77,11 @@ public class MainActivity extends BaseActivity {
 
         if (cardSmtProduction != null) {
             cardSmtProduction.setOnClickListener(v -> {
+                String userRole = UserSession.getUserRole(this);
+                if (!role.hasAccess(userRole, "smt")) {
+                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Intent intent = new Intent(MainActivity.this, SMT.class);
                 startActivity(intent);
             });
@@ -57,6 +89,11 @@ public class MainActivity extends BaseActivity {
 
         if (cardMiProduction != null) {
             cardMiProduction.setOnClickListener(v -> {
+                String userRole = UserSession.getUserRole(this);
+                if (!role.hasAccess(userRole, "mi")) {
+                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Intent intent = new Intent(MainActivity.this, MI.class);
                 startActivity(intent);
             });
@@ -64,6 +101,11 @@ public class MainActivity extends BaseActivity {
 
         if (cardRmRack != null) {
             cardRmRack.setOnClickListener(v -> {
+                String userRole = UserSession.getUserRole(this);
+                if (!role.hasAccess(userRole, "rm")) {
+                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Intent intent = new Intent(MainActivity.this, RM_rack.class);
                 startActivity(intent);
             });
@@ -71,6 +113,11 @@ public class MainActivity extends BaseActivity {
 
         if (cardIqcInspection != null) {
             cardIqcInspection.setOnClickListener(v -> {
+                String userRole = UserSession.getUserRole(this);
+                if (!role.hasAccess(userRole, "iqc")) {
+                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Intent intent = new Intent(MainActivity.this, IQC.class);
                 startActivity(intent);
             });

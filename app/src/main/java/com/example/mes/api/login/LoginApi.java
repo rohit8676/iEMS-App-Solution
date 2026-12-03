@@ -58,12 +58,24 @@ public class LoginApi {
                 if (resultSet.next()) {
                     String dbPassword = resultSet.getString("password");
                     String username = resultSet.getString("username");
-                    String role = resultSet.getString("role");
                     String name = resultSet.getString("name");
+                    
+                    String role = "User";
+                    try {
+                        role = resultSet.getString("role");
+                    } catch (Exception e1) {
+                        try { role = resultSet.getString("Role"); } catch (Exception e2) {
+                            try { role = resultSet.getString("user_role"); } catch (Exception e3) {
+                                try { role = resultSet.getString("UserRole"); } catch (Exception ignored) {}
+                            }
+                        }
+                    }
 
                     if (role == null || role.trim().isEmpty()) {
                         role = "User";
                     }
+
+                    Log.i(TAG, "👤 User authenticated: " + username + " with role: " + role);
 
                     boolean isPasswordValid = false;
                     if (dbPassword != null && !dbPassword.isEmpty()) {

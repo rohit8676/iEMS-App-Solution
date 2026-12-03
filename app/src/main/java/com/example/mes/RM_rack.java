@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.example.mes.api.login.UserSession;
 import com.example.mes.api.rm_rack.rm_rack_api;
 import com.example.mes.components.CustomButton;
 import com.example.mes.components.RoundedProgressBar;
@@ -62,6 +63,11 @@ public class RM_rack extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!com.example.mes.api.login.role.hasAccess(UserSession.getUserRole(this), "rm")) {
+            Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         if (etScanBatch != null) {
             etScanBatch.setShowSoftInputOnFocus(false);
             etScanBatch.requestFocus();
