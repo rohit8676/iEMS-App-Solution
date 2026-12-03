@@ -126,9 +126,6 @@ public class Login extends BaseActivity {
         if (TextUtils.isEmpty(password)) {
             tilPassword.setError(getString(R.string.error_empty_password));
             isValid = false;
-        } else if (password.length() < 6) {
-            tilPassword.setError(getString(R.string.error_short_password));
-            isValid = false;
         } else {
             tilPassword.setError(null);
         }

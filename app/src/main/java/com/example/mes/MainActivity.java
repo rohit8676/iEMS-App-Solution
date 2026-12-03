@@ -2,6 +2,7 @@ package com.example.mes;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,32 +31,6 @@ public class MainActivity extends BaseActivity {
         setupListeners();
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        updateModuleVisibility();
-    }
-
-    private void updateModuleVisibility() {
-        String userRole = UserSession.getUserRole(this);
-
-        if (cardSmtProduction != null) {
-            cardSmtProduction.setVisibility(role.hasAccess(userRole, "smt") ? android.view.View.VISIBLE : android.view.View.GONE);
-        }
-        if (cardMiProduction != null) {
-            cardMiProduction.setVisibility(role.hasAccess(userRole, "mi") ? android.view.View.VISIBLE : android.view.View.GONE);
-        }
-        if (cardRmRack != null) {
-            cardRmRack.setVisibility(role.hasAccess(userRole, "rm") ? android.view.View.VISIBLE : android.view.View.GONE);
-        }
-        if (cardIqcInspection != null) {
-            cardIqcInspection.setVisibility(role.hasAccess(userRole, "iqc") ? android.view.View.VISIBLE : android.view.View.GONE);
-        }
-        if (cardFgBin != null) {
-            cardFgBin.setVisibility(android.view.View.GONE); // FG Bin hidden for now
-        }
-    }
-
     private void initViews() {
         tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
         ivHeaderProfile = findViewById(R.id.ivHeaderProfile);
@@ -68,6 +43,13 @@ public class MainActivity extends BaseActivity {
         if (tvHeaderTitle != null) {
             tvHeaderTitle.setText(R.string.dashboard_title);
         }
+
+        // Show all module cards
+        if (cardSmtProduction != null) cardSmtProduction.setVisibility(View.VISIBLE);
+        if (cardMiProduction != null) cardMiProduction.setVisibility(View.VISIBLE);
+        if (cardRmRack != null) cardRmRack.setVisibility(View.VISIBLE);
+        if (cardIqcInspection != null) cardIqcInspection.setVisibility(View.VISIBLE);
+        if (cardFgBin != null) cardFgBin.setVisibility(View.GONE); // FG Bin hidden for now
     }
 
     private void setupListeners() {
@@ -79,7 +61,11 @@ public class MainActivity extends BaseActivity {
             cardSmtProduction.setOnClickListener(v -> {
                 String userRole = UserSession.getUserRole(this);
                 if (!role.hasAccess(userRole, "smt")) {
-                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Access Denied")
+                            .setMessage("You do not have permission to access SMT Production.")
+                            .setPositiveButton("OK", null)
+                            .show();
                     return;
                 }
                 Intent intent = new Intent(MainActivity.this, SMT.class);
@@ -91,7 +77,11 @@ public class MainActivity extends BaseActivity {
             cardMiProduction.setOnClickListener(v -> {
                 String userRole = UserSession.getUserRole(this);
                 if (!role.hasAccess(userRole, "mi")) {
-                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Access Denied")
+                            .setMessage("You do not have permission to access MI Production.")
+                            .setPositiveButton("OK", null)
+                            .show();
                     return;
                 }
                 Intent intent = new Intent(MainActivity.this, MI.class);
@@ -103,7 +93,11 @@ public class MainActivity extends BaseActivity {
             cardRmRack.setOnClickListener(v -> {
                 String userRole = UserSession.getUserRole(this);
                 if (!role.hasAccess(userRole, "rm")) {
-                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Access Denied")
+                            .setMessage("You do not have permission to access RM Rack Mapping.")
+                            .setPositiveButton("OK", null)
+                            .show();
                     return;
                 }
                 Intent intent = new Intent(MainActivity.this, RM_rack.class);
@@ -115,7 +109,11 @@ public class MainActivity extends BaseActivity {
             cardIqcInspection.setOnClickListener(v -> {
                 String userRole = UserSession.getUserRole(this);
                 if (!role.hasAccess(userRole, "iqc")) {
-                    Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Access Denied")
+                            .setMessage("You do not have permission to access IQC Rejection.")
+                            .setPositiveButton("OK", null)
+                            .show();
                     return;
                 }
                 Intent intent = new Intent(MainActivity.this, IQC.class);

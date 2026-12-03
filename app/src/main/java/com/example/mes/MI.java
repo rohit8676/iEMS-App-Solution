@@ -72,8 +72,12 @@ public class MI extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (!com.example.mes.api.login.role.hasAccess(UserSession.getUserRole(this), "mi")) {
-            Toast.makeText(this, "Access denied for this role.", Toast.LENGTH_SHORT).show();
-            finish();
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("Access Denied")
+                    .setMessage("You do not have permission to access MI Production.")
+                    .setCancelable(false)
+                    .setPositiveButton("OK", (dialog, which) -> finish())
+                    .show();
             return;
         }
         if (etScanInput != null) {

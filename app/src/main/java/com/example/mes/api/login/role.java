@@ -4,44 +4,52 @@ import android.util.Log;
 
 public class role {
 
-    private static final String TAG = "role";
+    private static final String TAG = "RoleAccess";
 
     public static boolean hasAccess(String userRole, String moduleName) {
         if (userRole == null || userRole.trim().isEmpty()) {
             return true; // Default allow if role not set
         }
 
-        String roleLower = userRole.trim().toLowerCase();
-        String moduleLower = moduleName != null ? moduleName.trim().toLowerCase() : "";
+        String role = userRole.trim().toLowerCase().replace(" ", "").replace("_", "").replace("-", "");
+        String module = moduleName != null ? moduleName.trim().toLowerCase().replace(" ", "").replace("_", "").replace("-", "") : "";
 
-        Log.d(TAG, "🔍 Checking access for role: '" + roleLower + "' on module: '" + moduleLower + "'");
+        Log.d(TAG, "🔍 hasAccess() normalized role: '" + role + "', module: '" + module + "'");
 
-        // Super Admin and Admin have access to all modules and screens
-        if (roleLower.contains("admin") || roleLower.contains("super")) {
+        // Admins have access to everything
+        if (role.contains("admin") || role.contains("super")) {
             return true;
         }
 
-        // Specific exact or prefix role mapping
-        if (roleLower.equals("mi_apk") || roleLower.equals("mi")) {
-            return moduleLower.equals("mi");
-        }
-        if (roleLower.equals("iqc_apk") || roleLower.equals("iqc")) {
-            return moduleLower.equals("iqc");
-        }
-        if (roleLower.equals("smt_apk") || roleLower.equals("smt")) {
-            return moduleLower.equals("smt");
-        }
-        if (roleLower.equals("rm_apk") || roleLower.equals("rm")) {
-            return moduleLower.equals("rm");
+        // MI role variations: "mi", "miapk", "miproduction"
+        if (role.contains("mi")) {
+            boolean access = module.contains("mi");
+            Log.d(TAG, "-> MI check: module '" + module + "' access = " + access);
+            return access;
         }
 
-        // Substring checks as fallback
-        if (roleLower.contains("mi")) return moduleLower.equals("mi");
-        if (roleLower.contains("iqc")) return moduleLower.equals("iqc");
-        if (roleLower.contains("smt")) return moduleLower.equals("smt");
-        if (roleLower.contains("rm")) return moduleLower.equals("rm");
+        // IQC role variations: "iqc", "iqcapk", "iqcinspection"
+        if (role.contains("iqc")) {
+            boolean access = module.contains("iqc");
+            Log.d(TAG, "-> IQC check: module '" + module + "' access = " + access);
+            return access;
+        }
 
-        // For standard operators or general roles, allow access
+        // SMT role variations: "smt", "smtapk", "smtproduction"
+        if (role.contains("smt")) {
+            boolean access = module.contains("smt");
+            Log.d(TAG, "-> SMT check: module '" + module + "' access = " + access);
+            return access;
+        }
+
+        // RM role variations: "rm", "rmapk", "rmrack"
+        if (role.contains("rm")) {
+            boolean access = module.contains("rm");
+            Log.d(TAG, "-> RM check: module '" + module + "' access = " + access);
+            return access;
+        }
+
+        // Default allow for other roles
         return true;
     }
 }
