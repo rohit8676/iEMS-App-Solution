@@ -59,25 +59,31 @@ public class smt_postapi {
 
                 final String cleanReqNo = scannedReqNo.trim();
 
-                // 2a. Validate duplicate in ve_smt_rejection
+                // 2a. Validate duplicate in ve_smt_rejection for the same process
                 String checkHeaderSql = "SELECT TOP 1 [id], [req_no] " +
                         "FROM [iEMS].[dbo].[ve_smt_rejection] " +
-                        "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?)))";
+                        "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "  AND LOWER(RTRIM(LTRIM([process_name]))) = LOWER(RTRIM(LTRIM(?)))";
+
+                String currentProcess = processName != null ? processName : "SPI";
 
                 try (PreparedStatement stmtHeader = connection.prepareStatement(checkHeaderSql)) {
                     stmtHeader.setString(1, cleanReqNo);
+                    stmtHeader.setString(2, currentProcess);
                     try (ResultSet rsHeader = stmtHeader.executeQuery()) {
                         if (rsHeader.next()) {
-                            postFailure(callback, "Duplicate Entry! Rejection data for Requisition No '" + cleanReqNo + "' has already been saved.");
+                            postFailure(callback, "Duplicate Entry! Rejection data for Requisition No '" + cleanReqNo + "' has already been saved for process '" + currentProcess + "'.");
                             return;
                         }
                     }
                 }
 
-                // 2b. Validate duplicate Serial Numbers in ve_smt_rejection_items
-                String checkSerialSql = "SELECT TOP 1 [item_code], [serial_numbers] " +
-                        "FROM [iEMS].[dbo].[ve_smt_rejection_items] " +
-                        "WHERE [serial_numbers] = ?";
+                // 2b. Validate duplicate Serial Numbers in ve_smt_rejection_items for the same process
+                String checkSerialSql = "SELECT TOP 1 i.[item_code], i.[serial_numbers] " +
+                        "FROM [iEMS].[dbo].[ve_smt_rejection_items] i " +
+                        "INNER JOIN [iEMS].[dbo].[ve_smt_rejection] h ON i.[rejection_id] = h.[id] " +
+                        "WHERE i.[serial_numbers] = ? " +
+                        "  AND LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?)))";
 
                 try (PreparedStatement stmtSerial = connection.prepareStatement(checkSerialSql)) {
                     for (smt_getapi.SmtItem item : items) {
@@ -85,10 +91,11 @@ public class smt_postapi {
                             for (String sn : item.getSerialNumbers()) {
                                 if (sn != null && !sn.trim().isEmpty()) {
                                     stmtSerial.setString(1, sn.trim());
+                                    stmtSerial.setString(2, currentProcess);
                                     try (ResultSet rsSerial = stmtSerial.executeQuery()) {
                                         if (rsSerial.next()) {
                                             String existingItem = rsSerial.getString("item_code");
-                                            postFailure(callback, "Duplicate Serial Number! Serial '" + sn.trim() + "' (Item: " + existingItem + ") has already been saved in SMT rejection.");
+                                            postFailure(callback, "Duplicate Serial Number! Serial '" + sn.trim() + "' (Item: " + existingItem + ") has already been saved in SMT rejection for process '" + currentProcess + "'.");
                                             return;
                                         }
                                     }

@@ -6,6 +6,6 @@ public class DatabaseConfig {
     public static final String PORT = "1433";
     public static final String DATABASE = "iEMS";
     public static final String USER = "sa";
-    public static final String PASSWORD = "NewViros##9141";
+    public static final String PASSWORD ="NewViros##9141";
 
 }

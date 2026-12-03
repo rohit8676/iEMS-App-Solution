@@ -50,6 +50,10 @@ public class SMT extends BaseActivity {
     private final android.os.Handler scanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable scanRunnable;
 
+    private boolean isScanLocked = false;
+    private final android.os.Handler scanDelayHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable scanUnlockRunnable;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -184,6 +188,14 @@ public class SMT extends BaseActivity {
     }
 
     private void processScanData() {
+        if (isScanLocked) {
+            Toast.makeText(this, "Please wait 5 seconds before scanning again.", Toast.LENGTH_SHORT).show();
+            if (etScanInput != null) {
+                etScanInput.setText("");
+            }
+            return;
+        }
+
         hideKeyboard();
         String scannedReqNo = etScanInput != null && etScanInput.getText() != null ? etScanInput.getText().toString().trim() : "";
         final String finalReqNo = scannedReqNo.replace("\n", "").replace("\r", "").trim();
@@ -194,6 +206,21 @@ public class SMT extends BaseActivity {
             }
             return;
         }
+
+        // Lock scanning for 5 seconds
+        isScanLocked = true;
+        if (etScanInput != null) {
+            etScanInput.setEnabled(false);
+        }
+        Toast.makeText(this, "Scan received. Please wait 5 seconds...", Toast.LENGTH_SHORT).show();
+
+        scanUnlockRunnable = () -> {
+            isScanLocked = false;
+            if (etScanInput != null) {
+                etScanInput.setEnabled(true);
+            }
+        };
+        scanDelayHandler.postDelayed(scanUnlockRunnable, 5000);
 
         String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "SPI";
         if (processName.isEmpty()) {
@@ -532,12 +559,30 @@ public class SMT extends BaseActivity {
     }
 
     private void clearInput() {
+        if (scanUnlockRunnable != null) {
+            scanDelayHandler.removeCallbacks(scanUnlockRunnable);
+        }
+        isScanLocked = false;
+        if (etScanInput != null) {
+            etScanInput.setEnabled(true);
+        }
         clearSmtCards();
         if (etScanInput != null) {
             etScanInput.setText("");
             etScanInput.requestFocus();
         }
         hideKeyboard();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (scanHandler != null && scanRunnable != null) {
+            scanHandler.removeCallbacks(scanRunnable);
+        }
+        if (scanDelayHandler != null && scanUnlockRunnable != null) {
+            scanDelayHandler.removeCallbacks(scanUnlockRunnable);
+        }
     }
 
     private void hideKeyboard() {
