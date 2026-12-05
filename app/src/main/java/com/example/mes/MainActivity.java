@@ -49,7 +49,7 @@ public class MainActivity extends BaseActivity {
         if (cardMiProduction != null) cardMiProduction.setVisibility(View.VISIBLE);
         if (cardRmRack != null) cardRmRack.setVisibility(View.VISIBLE);
         if (cardIqcInspection != null) cardIqcInspection.setVisibility(View.VISIBLE);
-        if (cardFgBin != null) cardFgBin.setVisibility(View.GONE); // FG Bin hidden for now
+        if (cardFgBin != null) cardFgBin.setVisibility(View.VISIBLE);
     }
 
     private void setupListeners() {

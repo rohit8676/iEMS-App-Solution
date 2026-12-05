@@ -18,9 +18,9 @@
     <string name="dashboard_title">iEMS Solution</string>
     <string name="welcome_header_format">Welcome, %1$s</string>
     <string name="smt_production">SMT Production</string>
-    <string name="smt_production_desc">Surface Mount Technology Line</string>
+    <string name="smt_production_desc">SMT Rejection Entry</string>
     <string name="mi_production">MI Production</string>
-    <string name="mi_production_desc">Manual Insertion Line</string>
+    <string name="mi_production_desc">MI Rejection Entry</string>
     <string name="status_active">Active</string>
     <string name="rm_rack_title">RM Rack Mapping</string>
     <string name="rm_rack_desc">Raw Material Rack Mapping</string>
@@ -57,9 +57,15 @@
 
 
     <!-- FG Bin Module String -->
-    <string name="fg_title">FG Bin Mapping</string>
-    <string name="fg_subtitle">Finished Good Bin Mapping</string>
-    <string name="scan_fg_bin_hint">Scan FG Bin</string>
+    <string name="fg_title">Packing and FG</string>
+    <string name="fg_subtitle">Packing Station &amp; Bin Tracking</string>
+    <string name="scan_fg_bin_hint">Scan Bin Code</string>
+    <string name="packing_station">Packing Station</string>
+    <string name="packing_station_desc">Manage packing operations</string>
+    <string name="bin_tracking">Bin Tracking</string>
+    <string name="bin_tracking_desc">Track &amp; Return Bin</string>
+    <string name="scan_packing_hint">Scan Packing Barcode</string>
+    <string name="scan_bin_hint">Scan Bin Barcode</string>
 
     <!-- SMT Module String -->
     <string name="smt_title">SMT Production</string>
