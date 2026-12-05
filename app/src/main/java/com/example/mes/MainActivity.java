@@ -123,6 +123,15 @@ public class MainActivity extends BaseActivity {
 
         if (cardFgBin != null) {
             cardFgBin.setOnClickListener(v -> {
+                String userRole = UserSession.getUserRole(this);
+                if (!role.hasAccess(userRole, "fg")) {
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Access Denied")
+                            .setMessage("You do not have permission to access Packing and FG.")
+                            .setPositiveButton("OK", null)
+                            .show();
+                    return;
+                }
                 Intent intent = new Intent(MainActivity.this, FG_bin.class);
                 startActivity(intent);
             });

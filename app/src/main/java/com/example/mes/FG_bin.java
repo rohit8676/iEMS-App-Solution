@@ -78,6 +78,15 @@ public class FG_bin extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!com.example.mes.api.login.role.hasAccess(UserSession.getUserRole(this), "fg")) {
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("Access Denied")
+                    .setMessage("You do not have permission to access Packing and FG.")
+                    .setCancelable(false)
+                    .setPositiveButton("OK", (dialog, which) -> finish())
+                    .show();
+            return;
+        }
         if (layoutScanContent != null && layoutScanContent.getVisibility() == View.VISIBLE) {
             focusScanInput();
         }

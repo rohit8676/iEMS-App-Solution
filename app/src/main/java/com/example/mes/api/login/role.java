@@ -49,6 +49,13 @@ public class role {
             return access;
         }
 
+        // FG / Packing role variations: "fg", "fgapk", "packing", "fgbin"
+        if (role.contains("fg") || role.contains("packing")) {
+            boolean access = module.contains("fg") || module.contains("packing") || module.contains("bin");
+            Log.d(TAG, "-> FG/Packing check: module '" + module + "' access = " + access);
+            return access;
+        }
+
         // Default allow for other roles
         return true;
     }
