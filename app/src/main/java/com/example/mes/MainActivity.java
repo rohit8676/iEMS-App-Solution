@@ -10,6 +10,7 @@ import android.widget.Toast;
 import com.example.mes.api.login.UserSession;
 import com.example.mes.api.login.role;
 import com.example.mes.components.CustomDataCard;
+import com.example.mes.components.CustomOptionPopup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public class MainActivity extends BaseActivity {
@@ -57,19 +58,30 @@ public class MainActivity extends BaseActivity {
             ivHeaderProfile.setOnClickListener(v -> showUserProfileDialog());
         }
 
+        // SMT Module click opens selection popup with SMT Production & SMT Rejection sub-modules
         if (cardSmtProduction != null) {
             cardSmtProduction.setOnClickListener(v -> {
                 String userRole = UserSession.getUserRole(this);
                 if (!role.hasAccess(userRole, "smt")) {
                     new MaterialAlertDialogBuilder(this)
                             .setTitle("Access Denied")
-                            .setMessage("You do not have permission to access SMT Production.")
+                            .setMessage("You do not have permission to access SMT.")
                             .setPositiveButton("OK", null)
                             .show();
                     return;
                 }
-                Intent intent = new Intent(MainActivity.this, SMT.class);
-                startActivity(intent);
+                new CustomOptionPopup(MainActivity.this)
+                        .setTitle("Select SMT Module")
+                        .addOption(R.drawable.ic_person, "1. SMT Production")
+                        .addOption(R.drawable.ic_person, "2. SMT Rejection")
+                        .setOnOptionSelectedListener((index, optionItem) -> {
+                            if (index == 0) {
+                                startActivity(new Intent(MainActivity.this, SMT_Production.class));
+                            } else {
+                                startActivity(new Intent(MainActivity.this, SMT_Rejection.class));
+                            }
+                        })
+                        .show();
             });
         }
 

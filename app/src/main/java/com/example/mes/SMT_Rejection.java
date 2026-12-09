@@ -36,7 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-public class SMT extends BaseActivity {
+public class SMT_Rejection extends BaseActivity {
 
     private ImageView btnBack;
     private TextInputLayout tilSelectProcess;
@@ -274,7 +274,7 @@ public class SMT extends BaseActivity {
                 if (tilScanInput != null) {
                     tilScanInput.setError(null);
                 }
-                Toast.makeText(SMT.this, errorMessage, Toast.LENGTH_LONG).show();
+                Toast.makeText(SMT_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
                 if (etScanInput != null) {
                     etScanInput.setText("");
                     etScanInput.requestFocus();
@@ -393,12 +393,12 @@ public class SMT extends BaseActivity {
                             isFormatting[0] = false;
 
                             if (duplicateFound != null) {
-                                Toast.makeText(SMT.this, "Duplicate Serial: '" + duplicateFound + "' already scanned! Blocked.", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(SMT_Rejection.this, "Duplicate Serial: '" + duplicateFound + "' already scanned! Blocked.", Toast.LENGTH_SHORT).show();
                                 if (tilSerialTextArea != null) {
                                     tilSerialTextArea.setError("Duplicate: " + duplicateFound);
                                 }
                             } else {
-                                Toast.makeText(SMT.this, "Serial count cannot exceed Rejection Qty (" + maxQty + ")!", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(SMT_Rejection.this, "Serial count cannot exceed Rejection Qty (" + maxQty + ")!", Toast.LENGTH_SHORT).show();
                                 if (tilSerialTextArea != null) {
                                     tilSerialTextArea.setError("Exceeds max allowed quantity: " + maxQty);
                                 }
@@ -433,7 +433,7 @@ public class SMT extends BaseActivity {
             }
 
             // Click to select Serialized or Non-Serialized
-            cardSmtItem.setOnClickListener(v -> new CustomOptionPopup(SMT.this)
+            cardSmtItem.setOnClickListener(v -> new CustomOptionPopup(SMT_Rejection.this)
                     .setTitle("Select Type")
                     .addOption(R.drawable.ic_person, "Serialized")
                     .addOption(R.drawable.ic_person, "Non-Serialized")
@@ -442,12 +442,12 @@ public class SMT extends BaseActivity {
                         item.setSelected(true);
                         item.setSerialized(isSerialized);
 
-                        cardSmtItem.setStrokeColor(ContextCompat.getColor(SMT.this, R.color.primary));
+                        cardSmtItem.setStrokeColor(ContextCompat.getColor(SMT_Rejection.this, R.color.primary));
                         cardSmtItem.setStrokeWidth(dpToPx(2));
 
                         if (tvSelectionBadge != null) {
                             tvSelectionBadge.setText(isSerialized ? "Serialized" : "Non-Serialized");
-                            tvSelectionBadge.setTextColor(ContextCompat.getColor(SMT.this, R.color.primary));
+                            tvSelectionBadge.setTextColor(ContextCompat.getColor(SMT_Rejection.this, R.color.primary));
                         }
 
                         // Input fields appear after user selects Serialized or Non-Serialized
@@ -583,7 +583,7 @@ public class SMT extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Toast.makeText(SMT.this, message, Toast.LENGTH_LONG).show();
+                Toast.makeText(SMT_Rejection.this, message, Toast.LENGTH_LONG).show();
                 clearInput();
             }
 
@@ -592,7 +592,7 @@ public class SMT extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Toast.makeText(SMT.this, errorMessage, Toast.LENGTH_LONG).show();
+                Toast.makeText(SMT_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
                 Log.e("SMT", "❌ [POST SMT FAILURE] " + errorMessage);
             }
         });

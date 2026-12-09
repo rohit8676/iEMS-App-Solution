@@ -68,13 +68,13 @@
     <string name="scan_bin_hint">Scan Bin Barcode</string>
 
     <!-- SMT Module String -->
-    <string name="smt_title">SMT Production</string>
-    <string name="smt_subtitle">SMT Rejection Entry</string>
+    <string name="smt_title">SMT Floor</string>
+    <string name="smt_subtitle">SMT Data Recording</string>
     <string name="scan_smt">Scan Job/Req No</string>
     <string name="select_process_hint">Select Process</string>
 
     <!-- MI Module String -->
-    <string name="mi_title">MI Production</string>
-    <string name="mi_subtitle">MI Rejection Entry</string>
+    <string name="mi_title">MI Floor</string>
+    <string name="mi_subtitle">MI Data Recording</string>
 
 </resources>
