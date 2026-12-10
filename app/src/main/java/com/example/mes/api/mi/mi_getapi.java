@@ -46,7 +46,7 @@ public class mi_getapi {
         public void setSelected(boolean selected) { isSelected = selected; }
 
         public boolean isSerialized() { return isSerialized; }
-        public void setSerialized(boolean serialized) { isSerialized = serialized; }
+        public void setSerialized(boolean isSerialized) { this.isSerialized = isSerialized; }
 
         public double getRejectionQty() { return rejectionQty; }
         public void setRejectionQty(double rejectionQty) { this.rejectionQty = rejectionQty; }
@@ -55,14 +55,38 @@ public class mi_getapi {
         public void setSerialNumbers(List<String> serialNumbers) { this.serialNumbers = serialNumbers; }
     }
 
+    public static class MiRejectionData {
+        private final String reqNo;
+        private final String reqDate;
+        private final String bomCode;
+        private final String partNumber;
+        private final String targetPcbQty;
+        private final List<MiItem> items;
+
+        public MiRejectionData(String reqNo, String reqDate, String bomCode, String partNumber, String targetPcbQty, List<MiItem> items) {
+            this.reqNo = reqNo != null ? reqNo.trim() : "";
+            this.reqDate = reqDate != null ? reqDate.trim() : "N/A";
+            this.bomCode = bomCode != null ? bomCode.trim() : "N/A";
+            this.partNumber = partNumber != null ? partNumber.trim() : "N/A";
+            this.targetPcbQty = targetPcbQty != null ? targetPcbQty.trim() : "0";
+            this.items = items != null ? items : new ArrayList<>();
+        }
+
+        public String getReqNo() { return reqNo; }
+        public String getReqDate() { return reqDate; }
+        public String getBomCode() { return bomCode; }
+        public String getPartNumber() { return partNumber; }
+        public String getTargetPcbQty() { return targetPcbQty; }
+        public List<MiItem> getItems() { return items; }
+    }
+
     public interface MiDataCallback {
-        void onSuccess(List<MiItem> items);
+        void onSuccess(MiRejectionData rejectionData);
         void onFailure(String errorMessage);
     }
 
     public static void fetchMiRequisitionData(final String scannedReqNo, final String processName, final MiDataCallback callback) {
         final String cleanReqNo = scannedReqNo != null ? scannedReqNo.trim() : "";
-        final String cleanProcess = processName != null ? processName.trim() : "AOI";
 
         if (cleanReqNo.isEmpty()) {
             mainHandler.post(() -> callback.onFailure("Please scan or enter a valid Requisition No (req_no)."));
@@ -80,28 +104,35 @@ public class mi_getapi {
                     return;
                 }
 
-                // Validate if already saved in ve_mi_rejection for same req_no and process_name
-                String checkExistingSql = "SELECT TOP 1 [id] FROM [iEMS].[dbo].[ve_mi_rejection] " +
-                        "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
-                        "  AND LOWER(RTRIM(LTRIM([process_name]))) = LOWER(RTRIM(LTRIM(?)))";
+                // Removed header duplicate check on req_no so that saved requisitions can still be loaded successfully.
 
-                try (PreparedStatement checkStmt = connection.prepareStatement(checkExistingSql)) {
-                    checkStmt.setString(1, cleanReqNo);
-                    checkStmt.setString(2, cleanProcess);
-                    try (ResultSet checkRs = checkStmt.executeQuery()) {
-                        if (checkRs.next()) {
-                            mainHandler.post(() -> callback.onFailure("Duplicate Entry! Requisition No '" + cleanReqNo + "' has already been saved for MI process '" + cleanProcess + "'."));
-                            return;
+                // 1. Fetch Header Details from ve_rm_requisitions
+                String headerQuery = "SELECT TOP 1 [req_no], [req_date], [bom_code], [part_number], [target_pcb_qty] " +
+                        "FROM [iEMS].[dbo].[ve_rm_requisitions] " +
+                        "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?)))";
+
+                String reqDate = "N/A";
+                String bomCode = "N/A";
+                String partNumber = "N/A";
+                String targetPcbQty = "0";
+
+                try (PreparedStatement headerStmt = connection.prepareStatement(headerQuery)) {
+                    headerStmt.setString(1, cleanReqNo);
+                    try (ResultSet headerRs = headerStmt.executeQuery()) {
+                        if (headerRs.next()) {
+                            reqDate = getResultSetString(headerRs, "req_date");
+                            bomCode = getResultSetString(headerRs, "bom_code");
+                            partNumber = getResultSetString(headerRs, "part_number");
+                            targetPcbQty = getResultSetString(headerRs, "target_pcb_qty");
                         }
                     }
-                } catch (SQLException ignored) {
-                    // Table might not exist yet; will be created on post
                 }
 
+                // 2. Fetch Requisition Items from ve_rm_requisition_items
                 String query = "SELECT i.[item_code], i.[item_name], i.[uom] " +
                         "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
                         "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
-                        "WHERE r.[req_no] = ?";
+                        "WHERE LOWER(RTRIM(LTRIM(r.[req_no]))) = LOWER(RTRIM(LTRIM(?)))";
 
                 try {
                     statement = connection.prepareStatement(query);
@@ -112,7 +143,7 @@ public class mi_getapi {
                     String fallbackQuery = "SELECT i.[item_code], i.[item_name] " +
                             "FROM [iEMS].[dbo].[ve_rm_requisitions] r " +
                             "INNER JOIN [iEMS].[dbo].[ve_rm_requisition_items] i ON r.[id] = i.[req_id] " +
-                            "WHERE r.[req_no] = ?";
+                            "WHERE LOWER(RTRIM(LTRIM(r.[req_no]))) = LOWER(RTRIM(LTRIM(?)))";
                     statement = connection.prepareStatement(fallbackQuery);
                     statement.setString(1, cleanReqNo);
                     resultSet = statement.executeQuery();
@@ -129,11 +160,11 @@ public class mi_getapi {
                     items.add(new MiItem(itemCode, itemName, uom));
                 }
 
-                if (!items.isEmpty()) {
-                    mainHandler.post(() -> callback.onSuccess(items));
-                } else {
-                    mainHandler.post(() -> callback.onFailure("No requisition items found for req_no: " + cleanReqNo));
-                }
+                MiRejectionData rejectionData = new MiRejectionData(
+                        cleanReqNo, reqDate, bomCode, partNumber, targetPcbQty, items
+                );
+
+                mainHandler.post(() -> callback.onSuccess(rejectionData));
 
             } catch (Exception e) {
                 Log.e(TAG, "Error fetching MI requisition data: ", e);

@@ -2,7 +2,6 @@ package com.example.mes;
 
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -22,7 +21,6 @@ import androidx.core.content.ContextCompat;
 import com.example.mes.api.login.UserSession;
 import com.example.mes.api.mi.mi_getapi;
 import com.example.mes.api.mi.mi_postapi;
-import com.example.mes.components.CustomButton;
 import com.example.mes.components.CustomOptionPopup;
 import com.example.mes.components.RoundedProgressBar;
 import com.google.android.material.button.MaterialButton;
@@ -31,10 +29,7 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.Collections;
 
 public class MI_Rejection extends BaseActivity {
 
@@ -45,16 +40,18 @@ public class MI_Rejection extends BaseActivity {
     private TextInputEditText etScanInput;
     private LinearLayout containerMiItems;
     private View layoutBottomActions;
-    private CustomButton btnSubmit;
     private MaterialButton btnClear;
     private RoundedProgressBar progressBar;
+
+    private mi_getapi.MiRejectionData currentRejectionData = null;
+    private TextInputEditText etScanSerial;
+    private TextInputLayout tilScanSerial;
 
     private final android.os.Handler scanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable scanRunnable;
 
     private boolean isScanLocked = false;
-    private final android.os.Handler scanDelayHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private Runnable scanUnlockRunnable;
+    private boolean isSerialScanLocked = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,9 +93,16 @@ public class MI_Rejection extends BaseActivity {
         etScanInput = findViewById(R.id.etScanInput);
         containerMiItems = findViewById(R.id.containerMiItems);
         layoutBottomActions = findViewById(R.id.layoutBottomActions);
-        btnSubmit = findViewById(R.id.btnSubmit);
+        if (layoutBottomActions != null) {
+            layoutBottomActions.setVisibility(View.GONE);
+        }
         btnClear = findViewById(R.id.btnClear);
         progressBar = findViewById(R.id.progressBar);
+
+        TextView tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
+        TextView tvHeaderSubtitle = findViewById(R.id.tvHeaderSubtitle);
+        if (tvHeaderTitle != null) tvHeaderTitle.setText("MI Rejection");
+        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("MI Rejection Entry");
     }
 
     private void setupDropdown() {
@@ -106,8 +110,8 @@ public class MI_Rejection extends BaseActivity {
             String[] processes = new String[]{"AOI", "Test"};
             ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
             actvSelectProcess.setAdapter(adapter);
-            actvSelectProcess.setText("AOI", false); // Default selection
-            actvSelectProcess.setDropDownHeight(dpToPx(120)); // Compact dropdown popup list height
+            actvSelectProcess.setText("AOI", false);
+            actvSelectProcess.setDropDownHeight(dpToPx(120));
 
             actvSelectProcess.setOnItemClickListener((parent, view, position, id) -> {
                 clearInput();
@@ -132,6 +136,10 @@ public class MI_Rejection extends BaseActivity {
             btnBack.setOnClickListener(v -> finish());
         }
 
+        if (btnClear != null) {
+            btnClear.setOnClickListener(v -> clearInput());
+        }
+
         if (etScanInput != null) {
             etScanInput.setShowSoftInputOnFocus(false);
 
@@ -152,116 +160,81 @@ public class MI_Rejection extends BaseActivity {
                     if (tilScanInput != null) {
                         tilScanInput.setError(null);
                     }
-                    String text = s != null ? s.toString() : "";
-                    if (text.contains("\n") || text.contains("\r")) {
-                        if (scanRunnable != null) {
-                            scanHandler.removeCallbacks(scanRunnable);
-                        }
-                        processScanData();
-                    }
                 }
 
                 @Override
                 public void afterTextChanged(Editable s) {
-                    String text = s != null ? s.toString().trim() : "";
-                    text = text.replace("\n", "").replace("\r", "").trim();
-
-                    if (scanRunnable != null) {
-                        scanHandler.removeCallbacks(scanRunnable);
-                    }
-
-                    if (text.length() >= 3) {
-                        scanRunnable = () -> processScanData();
-                        scanHandler.postDelayed(scanRunnable, 350);
+                    if (isScanLocked) return;
+                    String input = s != null ? s.toString() : "";
+                    if (input.contains("\n") || input.contains("\r")) {
+                        String cleanReqNo = input.replace("\n", "").replace("\r", "").trim();
+                        if (!cleanReqNo.isEmpty()) {
+                            isScanLocked = true;
+                            if (etScanInput != null) {
+                                etScanInput.setEnabled(false);
+                            }
+                            hideKeyboard();
+                            processScannedRequisition(cleanReqNo);
+                        }
+                    } else {
+                        if (scanHandler != null && scanRunnable != null) {
+                            scanHandler.removeCallbacks(scanRunnable);
+                        }
+                        scanRunnable = () -> {
+                            String currentText = etScanInput != null && etScanInput.getText() != null ? etScanInput.getText().toString().trim() : "";
+                            currentText = currentText.replace("\n", "").replace("\r", "").trim();
+                            if (!currentText.isEmpty() && !isScanLocked) {
+                                isScanLocked = true;
+                                if (etScanInput != null) {
+                                    etScanInput.setEnabled(false);
+                                }
+                                hideKeyboard();
+                                processScannedRequisition(currentText);
+                            }
+                        };
+                        scanHandler.postDelayed(scanRunnable, 600);
                     }
                 }
-            });
-
-            etScanInput.setOnKeyListener((v, keyCode, event) -> {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_ENTER) {
-                    processScanData();
-                    return true;
-                }
-                return false;
             });
 
             etScanInput.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_DONE
-                        || actionId == EditorInfo.IME_ACTION_GO
-                        || actionId == EditorInfo.IME_ACTION_SEARCH
-                        || actionId == EditorInfo.IME_ACTION_UNSPECIFIED
-                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
-                    processScanData();
+                if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    String reqNo = etScanInput.getText() != null ? etScanInput.getText().toString().replace("\n", "").replace("\r", "").trim() : "";
+                    if (!reqNo.isEmpty() && !isScanLocked) {
+                        if (scanHandler != null && scanRunnable != null) {
+                            scanHandler.removeCallbacks(scanRunnable);
+                        }
+                        isScanLocked = true;
+                        if (etScanInput != null) {
+                            etScanInput.setEnabled(false);
+                        }
+                        hideKeyboard();
+                        processScannedRequisition(reqNo);
+                    }
                     return true;
                 }
                 return false;
             });
         }
-
-        if (btnSubmit != null) {
-            btnSubmit.setOnClickListener(v -> submitMi());
-        }
-
-        if (btnClear != null) {
-            btnClear.setOnClickListener(v -> clearInput());
-        }
     }
 
-    private void processScanData() {
-        if (isScanLocked) {
-            if (etScanInput != null) {
-                etScanInput.setText("");
-            }
-            return;
-        }
-
-        hideKeyboard();
-        String scannedReqNo = etScanInput != null && etScanInput.getText() != null ? etScanInput.getText().toString().trim() : "";
-        final String finalReqNo = scannedReqNo.replace("\n", "").replace("\r", "").trim();
-
-        if (TextUtils.isEmpty(finalReqNo)) {
-            if (tilScanInput != null) {
-                tilScanInput.setError(getString(R.string.error_empty_scan));
-            }
-            return;
-        }
-
-        // Lock scanning for 5 seconds
-        isScanLocked = true;
-        if (etScanInput != null) {
-            etScanInput.setEnabled(false);
-        }
-
-        scanUnlockRunnable = () -> {
-            isScanLocked = false;
-            if (etScanInput != null) {
-                etScanInput.setEnabled(true);
-            }
-        };
-        scanDelayHandler.postDelayed(scanUnlockRunnable, 5000);
-
+    private void processScannedRequisition(String reqNo) {
         String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "AOI";
-        if (processName.isEmpty()) {
-            processName = "AOI";
-        }
-
-        Log.i("MI_Rejection", "📲 [REQUISITION SCANNED] Processing req_no: '" + finalReqNo + "' for process: '" + processName + "'");
+        Log.i("MI_Rejection", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "' for process: '" + processName + "'");
 
         if (progressBar != null) {
             progressBar.show();
         }
 
-        mi_getapi.fetchMiRequisitionData(finalReqNo, processName, new mi_getapi.MiDataCallback() {
+        mi_getapi.fetchMiRequisitionData(reqNo, processName, new mi_getapi.MiDataCallback() {
             @Override
-            public void onSuccess(List<mi_getapi.MiItem> items) {
+            public void onSuccess(mi_getapi.MiRejectionData rejectionData) {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Log.i("MI_Rejection", "🎉 [MI SUCCESS] Loaded " + items.size() + " items for requisition: " + finalReqNo);
-                displayMiItems(items);
-                if (layoutBottomActions != null) {
-                    layoutBottomActions.setVisibility(View.VISIBLE);
-                }
+                currentRejectionData = rejectionData;
+                Log.i("MI_Rejection", "🎉 [MI SUCCESS] Loaded header and " + rejectionData.getItems().size() + " items for requisition: " + reqNo);
+                displayMiRejectionData(rejectionData);
             }
 
             @Override
@@ -275,34 +248,113 @@ public class MI_Rejection extends BaseActivity {
                     tilScanInput.setError(null);
                 }
                 Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
-                if (etScanInput != null) {
-                    etScanInput.setText("");
-                    etScanInput.requestFocus();
-                }
-                hideKeyboard();
+                unlockScanner();
             }
         });
     }
 
-    private void displayMiItems(List<mi_getapi.MiItem> items) {
-        if (containerMiItems == null) return;
+    private void unlockScanner() {
+        isScanLocked = false;
+        if (etScanInput != null) {
+            etScanInput.setEnabled(true);
+            etScanInput.requestFocus();
+        }
+        hideKeyboard();
+    }
 
+    private void displayMiRejectionData(mi_getapi.MiRejectionData data) {
+        if (containerMiItems == null) return;
         containerMiItems.removeAllViews();
 
-        for (mi_getapi.MiItem item : items) {
-            View cardView = LayoutInflater.from(this).inflate(R.layout.item_mi_card, containerMiItems, false);
+        // 1. Add Requisition Summary Header Card
+        View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_smt_production_card, containerMiItems, false);
+        TextView tvReqNoValue = headerCardView.findViewById(R.id.tvReqNoValue);
+        TextView tvReqDateValue = headerCardView.findViewById(R.id.tvReqDateValue);
+        TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);
+        TextView tvPartNoValue = headerCardView.findViewById(R.id.tvPartNoValue);
+        TextView tvTargetPcbQtyValue = headerCardView.findViewById(R.id.tvTargetPcbQtyValue);
+
+        if (tvReqNoValue != null) tvReqNoValue.setText(data.getReqNo());
+        if (tvReqDateValue != null) tvReqDateValue.setText(data.getReqDate());
+        if (tvBomCodeValue != null) tvBomCodeValue.setText(data.getBomCode());
+        if (tvPartNoValue != null) tvPartNoValue.setText(data.getPartNumber());
+        if (tvTargetPcbQtyValue != null) tvTargetPcbQtyValue.setText(data.getTargetPcbQty());
+
+        containerMiItems.addView(headerCardView);
+
+        // 2. Add 'Scan PCB Serial Number' Input Card between Requisition Details and Component Cards
+        View pcbScanView = LayoutInflater.from(this).inflate(R.layout.item_smt_pcb_scan, containerMiItems, false);
+        tilScanSerial = pcbScanView.findViewById(R.id.tilScanSerial);
+        etScanSerial = pcbScanView.findViewById(R.id.etScanSerial);
+
+        if (etScanSerial != null) {
+            etScanSerial.setText("");
+            etScanSerial.setEnabled(true);
+            etScanSerial.setShowSoftInputOnFocus(false);
+            etScanSerial.requestFocus();
+
+            etScanSerial.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (tilScanSerial != null) tilScanSerial.setError(null);
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    if (isSerialScanLocked) return;
+                    String input = s != null ? s.toString() : "";
+                    if (input.contains("\n") || input.contains("\r")) {
+                        String cleanSerial = input.replace("\n", "").replace("\r", "").trim();
+                        if (!cleanSerial.isEmpty()) {
+                            isSerialScanLocked = true;
+                            etScanSerial.setEnabled(false);
+                            hideKeyboard();
+                            processScannedPcbSerial(cleanSerial);
+                        }
+                    }
+                }
+            });
+
+            etScanSerial.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    String serialNo = etScanSerial.getText() != null ? etScanSerial.getText().toString().replace("\n", "").replace("\r", "").trim() : "";
+                    if (!serialNo.isEmpty() && !isSerialScanLocked) {
+                        isSerialScanLocked = true;
+                        etScanSerial.setEnabled(false);
+                        hideKeyboard();
+                        processScannedPcbSerial(serialNo);
+                    }
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        containerMiItems.addView(pcbScanView);
+
+        // 3. Add Component Rejection Items with individual Save buttons
+        for (mi_getapi.MiItem item : data.getItems()) {
+            View cardView = LayoutInflater.from(this).inflate(R.layout.item_smt_card, containerMiItems, false);
             cardView.setTag(item);
 
-            MaterialCardView cardMiItem = cardView.findViewById(R.id.cardMiItem);
+            MaterialCardView cardMiItem = cardView.findViewById(R.id.cardSmtItem);
             TextView tvSelectionBadge = cardView.findViewById(R.id.tvSelectionBadge);
             TextView tvItemDetails = cardView.findViewById(R.id.tvItemDetails);
+            View layoutNonSerializedAction = cardView.findViewById(R.id.layoutNonSerializedAction);
             TextInputLayout tilRejectionQty = cardView.findViewById(R.id.tilRejectionQty);
             TextInputEditText etRejectionQty = cardView.findViewById(R.id.etRejectionQty);
 
             View layoutSerialInputs = cardView.findViewById(R.id.layoutSerialInputs);
-            TextView tvSerialHeader = cardView.findViewById(R.id.tvSerialHeader);
-            TextInputLayout tilSerialTextArea = cardView.findViewById(R.id.tilSerialTextArea);
-            TextInputEditText etSerialTextArea = cardView.findViewById(R.id.etSerialTextArea);
+            TextInputLayout tilSerialTextAreaItem = cardView.findViewById(R.id.tilSerialTextArea);
+            TextInputEditText etSerialTextAreaItem = cardView.findViewById(R.id.etSerialTextArea);
+            MaterialButton btnSaveItem = cardView.findViewById(R.id.btnSaveItem);
+
+            if (layoutNonSerializedAction != null) {
+                layoutNonSerializedAction.setVisibility(View.GONE);
+            }
 
             if (tvItemDetails != null) {
                 tvItemDetails.setText(item.getItemCode() + " - " + item.getItemName());
@@ -314,7 +366,8 @@ public class MI_Rejection extends BaseActivity {
             }
 
             if (etRejectionQty != null) {
-                etRejectionQty.setText(String.valueOf((int) item.getRejectionQty()));
+                etRejectionQty.setText("1");
+                item.setRejectionQty(1.0);
                 etRejectionQty.addTextChangedListener(new TextWatcher() {
                     @Override
                     public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -328,11 +381,6 @@ public class MI_Rejection extends BaseActivity {
                             String valStr = s != null ? s.toString().trim() : "";
                             double qty = valStr.isEmpty() ? 0.0 : Double.parseDouble(valStr);
                             item.setRejectionQty(qty);
-
-                            if (item.isSerialized() && tvSerialHeader != null) {
-                                int maxQty = (int) qty;
-                                tvSerialHeader.setText("Scan Serial Numbers (Max: " + maxQty + "):");
-                            }
                         } catch (Exception ignored) {}
                     }
 
@@ -341,92 +389,44 @@ public class MI_Rejection extends BaseActivity {
                 });
             }
 
-            if (etSerialTextArea != null) {
-                final boolean[] isFormatting = {false};
-                final String[] lastValidText = { etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "" };
-
-                etSerialTextArea.addTextChangedListener(new TextWatcher() {
+            if (etSerialTextAreaItem != null) {
+                etSerialTextAreaItem.setShowSoftInputOnFocus(false);
+                etSerialTextAreaItem.addTextChangedListener(new TextWatcher() {
                     @Override
-                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                        if (!isFormatting[0]) {
-                            lastValidText[0] = s != null ? s.toString() : "";
-                        }
-                    }
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
                     @Override
                     public void onTextChanged(CharSequence s, int start, int before, int count) {
-                        if (isFormatting[0]) return;
-
-                        String currentText = s != null ? s.toString() : "";
-                        String[] lines = currentText.split("\\r?\\n");
-                        List<String> validSerials = new ArrayList<>();
-                        Set<String> uniqueSerials = new HashSet<>();
-
-                        String duplicateFound = null;
-                        boolean quantityExceeded = false;
-                        int maxQty = (int) item.getRejectionQty();
-
-                        for (String l : lines) {
-                            String trimmed = l.trim();
-                            if (!trimmed.isEmpty()) {
-                                String lower = trimmed.toLowerCase();
-                                if (uniqueSerials.contains(lower)) {
-                                    duplicateFound = trimmed;
-                                } else if (validSerials.size() >= maxQty) {
-                                    quantityExceeded = true;
-                                } else {
-                                    uniqueSerials.add(lower);
-                                    validSerials.add(trimmed);
-                                }
-                            }
+                        if (tilSerialTextAreaItem != null) {
+                            tilSerialTextAreaItem.setError(null);
                         }
-
-                        if (tvSerialHeader != null) {
-                            tvSerialHeader.setText("Scan Serial Numbers (" + validSerials.size() + " / " + maxQty + "):");
-                        }
-
-                        if (duplicateFound != null || quantityExceeded) {
-                            isFormatting[0] = true;
-                            etSerialTextArea.setText(lastValidText[0]);
-                            etSerialTextArea.setSelection(lastValidText[0].length());
-                            isFormatting[0] = false;
-
-                            if (duplicateFound != null) {
-                                Toast.makeText(MI_Rejection.this, "Duplicate Serial: '" + duplicateFound + "' already scanned! Blocked.", Toast.LENGTH_SHORT).show();
-                                if (tilSerialTextArea != null) {
-                                    tilSerialTextArea.setError("Duplicate: " + duplicateFound);
-                                }
-                            } else {
-                                Toast.makeText(MI_Rejection.this, "Serial count cannot exceed Rejection Qty (" + maxQty + ")!", Toast.LENGTH_SHORT).show();
-                                if (tilSerialTextArea != null) {
-                                    tilSerialTextArea.setError("Exceeds max allowed quantity: " + maxQty);
-                                }
-                            }
-                            return;
-                        }
-
-                        if (tilSerialTextArea != null) {
-                            tilSerialTextArea.setError(null);
-                        }
-
-                        if (count > 1 && s != null) {
-                            if (!currentText.endsWith("\n") && !currentText.endsWith("\r")) {
-                                isFormatting[0] = true;
-                                String updated = currentText + "\n";
-                                etSerialTextArea.setText(updated);
-                                etSerialTextArea.setSelection(updated.length());
-                                lastValidText[0] = updated;
-                                isFormatting[0] = false;
-                                return;
-                            }
-                        }
-
-                        lastValidText[0] = currentText;
-                        item.setSerialNumbers(validSerials);
                     }
 
                     @Override
-                    public void afterTextChanged(Editable s) {}
+                    public void afterTextChanged(Editable s) {
+                        String input = s != null ? s.toString() : "";
+                        if (input.contains("\n") || input.contains("\r")) {
+                            String cleanSerial = input.replace("\n", "").replace("\r", "").trim();
+                            if (!cleanSerial.isEmpty()) {
+                                etSerialTextAreaItem.setEnabled(false);
+                                hideKeyboard();
+                                processScannedComponentSerial(item, cleanSerial, etSerialTextAreaItem, tilSerialTextAreaItem);
+                            }
+                        }
+                    }
+                });
+
+                etSerialTextAreaItem.setOnEditorActionListener((v, actionId, event) -> {
+                    if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                        String serialNo = etSerialTextAreaItem.getText() != null ? etSerialTextAreaItem.getText().toString().replace("\n", "").replace("\r", "").trim() : "";
+                        if (!serialNo.isEmpty()) {
+                            etSerialTextAreaItem.setEnabled(false);
+                            hideKeyboard();
+                            processScannedComponentSerial(item, serialNo, etSerialTextAreaItem, tilSerialTextAreaItem);
+                        }
+                        return true;
+                    }
+                    return false;
                 });
             }
 
@@ -435,6 +435,31 @@ public class MI_Rejection extends BaseActivity {
                     .addOption(R.drawable.ic_person, "Serialized")
                     .addOption(R.drawable.ic_person, "Non-Serialized")
                     .setOnOptionSelectedListener((index, optionItem) -> {
+                        for (int c = 0; c < containerMiItems.getChildCount(); c++) {
+                            View otherCard = containerMiItems.getChildAt(c);
+                            Object otherTag = otherCard.getTag();
+                            if (otherTag instanceof mi_getapi.MiItem) {
+                                mi_getapi.MiItem otherItem = (mi_getapi.MiItem) otherTag;
+                                if (otherItem != item) {
+                                    otherItem.setSelected(false);
+                                    MaterialCardView otherCardView = otherCard.findViewById(R.id.cardSmtItem);
+                                    if (otherCardView != null) {
+                                        otherCardView.setStrokeColor(ContextCompat.getColor(MI_Rejection.this, R.color.smt_card_stroke));
+                                        otherCardView.setStrokeWidth(dpToPx(1));
+                                    }
+                                    TextView otherBadge = otherCard.findViewById(R.id.tvSelectionBadge);
+                                    if (otherBadge != null) {
+                                        otherBadge.setText("Tap to Select Type");
+                                        otherBadge.setTextColor(ContextCompat.getColor(MI_Rejection.this, R.color.text_secondary));
+                                    }
+                                    View otherNonSer = otherCard.findViewById(R.id.layoutNonSerializedAction);
+                                    if (otherNonSer != null) otherNonSer.setVisibility(View.GONE);
+                                    View otherSer = otherCard.findViewById(R.id.layoutSerialInputs);
+                                    if (otherSer != null) otherSer.setVisibility(View.GONE);
+                                }
+                            }
+                        }
+
                         boolean isSerialized = (index == 0);
                         item.setSelected(true);
                         item.setSerialized(isSerialized);
@@ -447,117 +472,97 @@ public class MI_Rejection extends BaseActivity {
                             tvSelectionBadge.setTextColor(ContextCompat.getColor(MI_Rejection.this, R.color.primary));
                         }
 
-                        if (tilRejectionQty != null) {
-                            tilRejectionQty.setVisibility(View.VISIBLE);
+                        if (layoutNonSerializedAction != null) {
+                            layoutNonSerializedAction.setVisibility(isSerialized ? View.GONE : View.VISIBLE);
                         }
 
                         if (layoutSerialInputs != null) {
                             layoutSerialInputs.setVisibility(isSerialized ? View.VISIBLE : View.GONE);
                         }
 
-                        if (isSerialized && tvSerialHeader != null) {
-                            tvSerialHeader.setText("Scan Serial Numbers (Max: " + (int) item.getRejectionQty() + "):");
-                            if (etSerialTextArea != null) {
-                                etSerialTextArea.requestFocus();
-                            }
+                        if (isSerialized && etSerialTextAreaItem != null) {
+                            etSerialTextAreaItem.setShowSoftInputOnFocus(false);
+                            etSerialTextAreaItem.requestFocus();
                         }
                     })
                     .show());
+
+            if (btnSaveItem != null) {
+                btnSaveItem.setOnClickListener(v -> {
+                    hideKeyboard();
+                    if (!item.isSelected()) {
+                        Toast.makeText(MI_Rejection.this, "Please select type for item " + item.getItemCode(), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    double rejQty = 0.0;
+                    try {
+                        String qtyStr = etRejectionQty != null && etRejectionQty.getText() != null ? etRejectionQty.getText().toString().trim() : "0";
+                        rejQty = Double.parseDouble(qtyStr);
+                    } catch (Exception ignored) {}
+
+                    if (rejQty <= 0) {
+                        Toast.makeText(MI_Rejection.this, "Please enter a valid Rejection Qty for item " + item.getItemCode(), Toast.LENGTH_SHORT).show();
+                        if (etRejectionQty != null) etRejectionQty.requestFocus();
+                        return;
+                    }
+                    item.setRejectionQty(rejQty);
+
+                    String scannedReqNo = currentRejectionData != null ? currentRejectionData.getReqNo() : "";
+                    if (scannedReqNo.isEmpty()) {
+                        Toast.makeText(MI_Rejection.this, "Requisition number is missing.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "AOI";
+                    String createdBy = UserSession.getUsername(this);
+                    if (createdBy == null || createdBy.isEmpty()) {
+                        createdBy = "System";
+                    }
+
+                    if (progressBar != null) {
+                        progressBar.show();
+                    }
+
+                    mi_postapi.postMiRejectionData(scannedReqNo, processName, createdBy, Collections.singletonList(item), new mi_postapi.PostCallback() {
+                        @Override
+                        public void onSuccess(String message) {
+                            if (progressBar != null) {
+                                progressBar.hide();
+                            }
+                            Toast.makeText(MI_Rejection.this, "Item [" + item.getItemCode() + "] Saved Successfully!", Toast.LENGTH_LONG).show();
+                            cardMiItem.setStrokeColor(ContextCompat.getColor(MI_Rejection.this, R.color.primary));
+                            cardMiItem.setStrokeWidth(dpToPx(2));
+                            btnSaveItem.setEnabled(true);
+                            btnSaveItem.setText("Save Item");
+                        }
+
+                        @Override
+                        public void onFailure(String errorMessage) {
+                            if (progressBar != null) {
+                                progressBar.hide();
+                            }
+                            Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
+                            Log.e("MI_Rejection", "❌ [POST ITEM FAILURE] " + errorMessage);
+                        }
+                    });
+                });
+            }
 
             containerMiItems.addView(cardView);
         }
     }
 
-    private void submitMi() {
-        hideKeyboard();
-        String scannedReqNo = etScanInput != null && etScanInput.getText() != null ? etScanInput.getText().toString().trim() : "";
-        scannedReqNo = scannedReqNo.replace("\n", "").replace("\r", "").trim();
-
-        if (TextUtils.isEmpty(scannedReqNo)) {
-            if (tilScanInput != null) {
-                tilScanInput.setError(getString(R.string.error_empty_scan));
-            }
+    private void processScannedPcbSerial(String serialNo) {
+        if (currentRejectionData == null) {
+            Toast.makeText(this, "Please scan a valid Requisition No first.", Toast.LENGTH_SHORT).show();
+            unlockSerialScanner();
             return;
         }
 
-        if (containerMiItems == null || containerMiItems.getChildCount() == 0) {
-            Toast.makeText(this, "No MI items available to submit.", Toast.LENGTH_SHORT).show();
+        if (serialNo.isEmpty()) {
+            unlockSerialScanner();
             return;
-        }
-
-        List<mi_getapi.MiItem> itemList = new ArrayList<>();
-
-        for (int i = 0; i < containerMiItems.getChildCount(); i++) {
-            View cardView = containerMiItems.getChildAt(i);
-            mi_getapi.MiItem item = (mi_getapi.MiItem) cardView.getTag();
-            MaterialCardView cardMiItem = cardView.findViewById(R.id.cardMiItem);
-            TextInputEditText etRejectionQty = cardView.findViewById(R.id.etRejectionQty);
-            TextInputLayout tilSerialTextArea = cardView.findViewById(R.id.tilSerialTextArea);
-            TextInputEditText etSerialTextArea = cardView.findViewById(R.id.etSerialTextArea);
-
-            if (item == null) continue;
-
-            if (!item.isSelected()) {
-                if (cardMiItem != null) {
-                    cardMiItem.setStrokeColor(ContextCompat.getColor(this, R.color.error));
-                    cardMiItem.setStrokeWidth(dpToPx(2));
-                }
-                Toast.makeText(this, "Item [" + item.getItemCode() + "] must be selected as Serialized or Non-Serialized before submitting.", Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            double rejQty = 0.0;
-            try {
-                String qtyStr = etRejectionQty != null && etRejectionQty.getText() != null ? etRejectionQty.getText().toString().trim() : "0";
-                rejQty = Double.parseDouble(qtyStr);
-            } catch (Exception ignored) {}
-
-            if (rejQty <= 0) {
-                Toast.makeText(this, "Please enter a valid Rejection Qty for item " + item.getItemCode(), Toast.LENGTH_LONG).show();
-                if (etRejectionQty != null) {
-                    etRejectionQty.requestFocus();
-                }
-                return;
-            }
-            item.setRejectionQty(rejQty);
-
-            if (item.isSerialized()) {
-                String raw = etSerialTextArea != null && etSerialTextArea.getText() != null ? etSerialTextArea.getText().toString() : "";
-                String[] lines = raw.split("\\r?\\n");
-                List<String> validSerials = new ArrayList<>();
-                for (String l : lines) {
-                    if (!l.trim().isEmpty()) {
-                        validSerials.add(l.trim());
-                    }
-                }
-
-                int maxQty = (int) rejQty;
-                if (validSerials.isEmpty()) {
-                    Toast.makeText(this, "Item " + item.getItemCode() + " is serialized. Please scan at least 1 serial number.", Toast.LENGTH_LONG).show();
-                    if (tilSerialTextArea != null) {
-                        tilSerialTextArea.setError("Serial numbers required");
-                    }
-                    if (etSerialTextArea != null) {
-                        etSerialTextArea.requestFocus();
-                    }
-                    return;
-                }
-
-                if (validSerials.size() > maxQty) {
-                    Toast.makeText(this, "Item " + item.getItemCode() + ": Serial numbers count (" + validSerials.size() + ") cannot exceed Rejection Qty (" + maxQty + ").", Toast.LENGTH_LONG).show();
-                    if (tilSerialTextArea != null) {
-                        tilSerialTextArea.setError("Exceeds Rejection Qty of " + maxQty);
-                    }
-                    if (etSerialTextArea != null) {
-                        etSerialTextArea.requestFocus();
-                    }
-                    return;
-                }
-
-                item.setSerialNumbers(validSerials);
-            }
-
-            itemList.add(item);
         }
 
         String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "AOI";
@@ -566,34 +571,117 @@ public class MI_Rejection extends BaseActivity {
             createdBy = "System";
         }
 
-        Log.i("MI_Rejection", "🚀 [POSTING MI REJECTION] Saving rejection for req_no: " + scannedReqNo + " with " + itemList.size() + " items.");
+        Log.i("MI_Rejection", "🚀 [POSTING MI REJECTION PCB SERIAL] Saving serial: " + serialNo + " for req_no: " + currentRejectionData.getReqNo() + " (Process: " + processName + ")");
 
         if (progressBar != null) {
             progressBar.show();
         }
 
-        mi_postapi.postMiRejectionData(scannedReqNo, processName, createdBy, itemList, new mi_postapi.PostCallback() {
-            @Override
-            public void onSuccess(String message) {
-                if (progressBar != null) {
-                    progressBar.hide();
-                }
-                Toast.makeText(MI_Rejection.this, message, Toast.LENGTH_LONG).show();
-                clearInput();
-            }
+        mi_postapi.postMiRejectionPcbSerial(
+                currentRejectionData.getReqNo(),
+                processName,
+                createdBy,
+                serialNo,
+                new mi_postapi.PostCallback() {
+                    @Override
+                    public void onSuccess(String message) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        Toast.makeText(MI_Rejection.this, "PCB Serial saved: " + serialNo, Toast.LENGTH_SHORT).show();
+                        unlockSerialScanner();
+                    }
 
-            @Override
-            public void onFailure(String errorMessage) {
-                if (progressBar != null) {
-                    progressBar.hide();
+                    @Override
+                    public void onFailure(String errorMessage) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
+                        Log.e("MI_Rejection", "❌ [POST PCB SERIAL FAILURE] " + errorMessage);
+                        if (tilScanSerial != null) {
+                            tilScanSerial.setError(errorMessage);
+                        }
+                        unlockSerialScanner();
+                    }
                 }
-                Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
-                Log.e("MI_Rejection", "❌ [POST MI FAILURE] " + errorMessage);
-            }
-        });
+        );
+    }
+
+    private void processScannedComponentSerial(mi_getapi.MiItem item, String serialNo, TextInputEditText etField, TextInputLayout tilField) {
+        if (currentRejectionData == null) {
+            Toast.makeText(this, "Please scan a valid Requisition No first.", Toast.LENGTH_SHORT).show();
+            unlockComponentScanner(etField);
+            return;
+        }
+
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "AOI";
+        String createdBy = UserSession.getUsername(this);
+        if (createdBy == null || createdBy.isEmpty()) {
+            createdBy = "System";
+        }
+
+        Log.i("MI_Rejection", "🚀 [POSTING COMPONENT SERIAL] Saving serial: " + serialNo + " for item [" + item.getItemCode() + "] req_no: " + currentRejectionData.getReqNo() + " (Process: " + processName + ")");
+
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
+        mi_postapi.postMiRejectionComponentSerial(
+                currentRejectionData.getReqNo(),
+                processName,
+                createdBy,
+                item.getItemCode(),
+                item.getItemName(),
+                item.getUom(),
+                serialNo,
+                new mi_postapi.PostCallback() {
+                    @Override
+                    public void onSuccess(String message) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        Toast.makeText(MI_Rejection.this, "Component Serial saved: " + serialNo, Toast.LENGTH_SHORT).show();
+                        unlockComponentScanner(etField);
+                    }
+
+                    @Override
+                    public void onFailure(String errorMessage) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
+                        Log.e("MI_Rejection", "❌ [POST COMPONENT SERIAL FAILURE] " + errorMessage);
+                        if (tilField != null) {
+                            tilField.setError(errorMessage);
+                        }
+                        unlockComponentScanner(etField);
+                    }
+                }
+        );
+    }
+
+    private void unlockSerialScanner() {
+        isSerialScanLocked = false;
+        if (etScanSerial != null) {
+            etScanSerial.setEnabled(true);
+            etScanSerial.setText("");
+            etScanSerial.requestFocus();
+        }
+        hideKeyboard();
+    }
+
+    private void unlockComponentScanner(TextInputEditText etField) {
+        if (etField != null) {
+            etField.setEnabled(true);
+            etField.setText("");
+            etField.requestFocus();
+        }
+        hideKeyboard();
     }
 
     private void clearMiCards() {
+        currentRejectionData = null;
         if (containerMiItems != null) {
             containerMiItems.removeAllViews();
         }
@@ -603,10 +691,8 @@ public class MI_Rejection extends BaseActivity {
     }
 
     private void clearInput() {
-        if (scanUnlockRunnable != null) {
-            scanDelayHandler.removeCallbacks(scanUnlockRunnable);
-        }
         isScanLocked = false;
+        isSerialScanLocked = false;
         if (etScanInput != null) {
             etScanInput.setEnabled(true);
         }
@@ -623,9 +709,6 @@ public class MI_Rejection extends BaseActivity {
         super.onDestroy();
         if (scanHandler != null && scanRunnable != null) {
             scanHandler.removeCallbacks(scanRunnable);
-        }
-        if (scanDelayHandler != null && scanUnlockRunnable != null) {
-            scanDelayHandler.removeCallbacks(scanUnlockRunnable);
         }
     }
 
