@@ -32,6 +32,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.Collections;
+import java.util.List;
 
 public class SMT_Rejection extends BaseActivity {
 
@@ -42,7 +43,6 @@ public class SMT_Rejection extends BaseActivity {
     private TextInputEditText etScanInput;
     private LinearLayout containerSmtItems;
     private View layoutBottomActions;
-    private CustomButton btnSubmit;
     private MaterialButton btnClear;
     private RoundedProgressBar progressBar;
 
@@ -349,7 +349,7 @@ public class SMT_Rejection extends BaseActivity {
 
         containerSmtItems.addView(pcbScanView);
 
-        // 3. Add Component Rejection Items with individual Save buttons (Save button appears parallel to rejection qty for non-serialized)
+        // 3. Add Component Rejection Items with individual Save buttons
         for (smt_getapi.SmtItem item : data.getItems()) {
             View cardView = LayoutInflater.from(this).inflate(R.layout.item_smt_card, containerSmtItems, false);
             cardView.setTag(item);
@@ -445,12 +445,38 @@ public class SMT_Rejection extends BaseActivity {
                 });
             }
 
-            // Click to select Serialized or Non-Serialized
+            // Click to select Serialized or Non-Serialized (collapsing all other cards back to 'Tap to Select Type')
             cardSmtItem.setOnClickListener(v -> new CustomOptionPopup(SMT_Rejection.this)
                     .setTitle("Select Type")
                     .addOption(R.drawable.ic_person, "Serialized")
                     .addOption(R.drawable.ic_person, "Non-Serialized")
                     .setOnOptionSelectedListener((index, optionItem) -> {
+                        // Collapse / reset all other cards in containerSmtItems back to 'Tap to Select Type' mode
+                        for (int c = 0; c < containerSmtItems.getChildCount(); c++) {
+                            View otherCard = containerSmtItems.getChildAt(c);
+                            Object otherTag = otherCard.getTag();
+                            if (otherTag instanceof smt_getapi.SmtItem) {
+                                smt_getapi.SmtItem otherItem = (smt_getapi.SmtItem) otherTag;
+                                if (otherItem != item) {
+                                    otherItem.setSelected(false);
+                                    MaterialCardView otherCardView = otherCard.findViewById(R.id.cardSmtItem);
+                                    if (otherCardView != null) {
+                                        otherCardView.setStrokeColor(ContextCompat.getColor(SMT_Rejection.this, R.color.smt_card_stroke));
+                                        otherCardView.setStrokeWidth(dpToPx(1));
+                                    }
+                                    TextView otherBadge = otherCard.findViewById(R.id.tvSelectionBadge);
+                                    if (otherBadge != null) {
+                                        otherBadge.setText("Tap to Select Type");
+                                        otherBadge.setTextColor(ContextCompat.getColor(SMT_Rejection.this, R.color.text_secondary));
+                                    }
+                                    View otherNonSer = otherCard.findViewById(R.id.layoutNonSerializedAction);
+                                    if (otherNonSer != null) otherNonSer.setVisibility(View.GONE);
+                                    View otherSer = otherCard.findViewById(R.id.layoutSerialInputs);
+                                    if (otherSer != null) otherSer.setVisibility(View.GONE);
+                                }
+                            }
+                        }
+
                         boolean isSerialized = (index == 0);
                         item.setSelected(true);
                         item.setSerialized(isSerialized);
@@ -478,7 +504,7 @@ public class SMT_Rejection extends BaseActivity {
                     })
                     .show());
 
-            // Save button click listener on component card (visible in layoutNonSerializedAction for Non-Serialized)
+            // Save button click listener on component card
             if (btnSaveItem != null) {
                 btnSaveItem.setOnClickListener(v -> {
                     hideKeyboard();
