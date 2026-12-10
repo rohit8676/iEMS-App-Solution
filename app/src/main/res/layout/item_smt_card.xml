@@ -82,35 +82,60 @@
             android:layout_marginBottom="12dp"
             android:background="@color/smt_card_stroke" />
 
-        <!-- Rejection Qty Input Section (Initially GONE until type is selected) -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/tilRejectionQty"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+        <!-- Horizontal Row for Rejection Qty and Save Button (Visible when Non-Serialized is selected) -->
+        <LinearLayout
+            android:id="@+id/layoutNonSerializedAction"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Rejection Quantity"
+            android:layout_marginTop="4dp"
+            android:gravity="top"
+            android:orientation="horizontal"
             android:visibility="gone"
-            app:boxCornerRadiusBottomEnd="6dp"
-            app:boxCornerRadiusBottomStart="6dp"
-            app:boxCornerRadiusTopEnd="6dp"
-            app:boxCornerRadiusTopStart="6dp"
-            app:boxStrokeColor="@color/primary"
-            app:boxStrokeWidth="1dp"
-            app:errorEnabled="true"
-            app:hintTextColor="@color/primary">
+            android:weightSum="2">
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etRejectionQty"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:inputType="numberDecimal"
-                android:maxLines="1"
-                android:textColor="@color/text_primary"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilRejectionQty"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:hint="Rejection Quantity"
+                app:boxCornerRadiusBottomEnd="6dp"
+                app:boxCornerRadiusBottomStart="6dp"
+                app:boxCornerRadiusTopEnd="6dp"
+                app:boxCornerRadiusTopStart="6dp"
+                app:boxStrokeColor="@color/primary"
+                app:boxStrokeWidth="1dp"
+                app:errorEnabled="false"
+                app:hintTextColor="@color/primary">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etRejectionQty"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:inputType="numberDecimal"
+                    android:maxLines="1"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    tools:text="1" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveItem"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:text="Save Item"
                 android:textSize="14sp"
-                tools:text="1" />
-        </com.google.android.material.textfield.TextInputLayout>
+                android:textStyle="bold"
+                app:cornerRadius="6dp" />
 
-        <!-- Serial Numbers Multiline Text Area Input Section (Visible when Serialized is selected) -->
+        </LinearLayout>
+
+        <!-- Single-line Serial Number Input Section (Visible when Serialized is selected) -->
         <LinearLayout
             android:id="@+id/layoutSerialInputs"
             android:layout_width="match_parent"
@@ -127,14 +152,14 @@
                 android:textColor="@color/primary"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                tools:text="Scan Serial Numbers (1 per line):" />
+                android:text="Scan Serial Number:" />
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilSerialTextArea"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Scan Serial Numbers (1 per line)"
+                android:hint="Scan Serial Number"
                 app:boxCornerRadiusBottomEnd="6dp"
                 app:boxCornerRadiusBottomStart="6dp"
                 app:boxCornerRadiusTopEnd="6dp"
@@ -147,11 +172,14 @@
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etSerialTextArea"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="top|start"
-                    android:inputType="textMultiLine"
-                    android:minLines="3"
-                    android:maxLines="6"
+                    android:layout_height="38dp"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
             </com.google.android.material.textfield.TextInputLayout>
