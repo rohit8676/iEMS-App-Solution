@@ -2,7 +2,6 @@ package com.example.mes;
 
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -32,7 +31,6 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.Collections;
-import java.util.List;
 
 public class SMT_Rejection extends BaseActivity {
 
@@ -43,6 +41,7 @@ public class SMT_Rejection extends BaseActivity {
     private TextInputEditText etScanInput;
     private LinearLayout containerSmtItems;
     private View layoutBottomActions;
+    private CustomButton btnSubmit;
     private MaterialButton btnClear;
     private RoundedProgressBar progressBar;
 
@@ -285,15 +284,6 @@ public class SMT_Rejection extends BaseActivity {
         if (tvPartNoValue != null) tvPartNoValue.setText(data.getPartNumber());
         if (tvTargetPcbQtyValue != null) tvTargetPcbQtyValue.setText(data.getTargetPcbQty());
 
-        View tilSerialTextAreaHead = headerCardView.findViewById(R.id.tilSerialTextArea);
-        if (tilSerialTextAreaHead != null) {
-            ((View) tilSerialTextAreaHead.getParent()).setVisibility(View.GONE);
-        }
-        View tvSerialHeaderHead = headerCardView.findViewById(R.id.tvSerialHeader);
-        if (tvSerialHeaderHead != null) {
-            tvSerialHeaderHead.setVisibility(View.GONE);
-        }
-
         containerSmtItems.addView(headerCardView);
 
         // 2. Add 'Scan PCB Serial Number' Input Card between Requisition Details and Component Cards
@@ -445,7 +435,7 @@ public class SMT_Rejection extends BaseActivity {
                 });
             }
 
-            // Click to select Serialized or Non-Serialized (collapsing all other cards back to 'Tap to Select Type')
+            // Click to select Serialized or Non-Serialized
             cardSmtItem.setOnClickListener(v -> new CustomOptionPopup(SMT_Rejection.this)
                     .setTitle("Select Type")
                     .addOption(R.drawable.ic_person, "Serialized")

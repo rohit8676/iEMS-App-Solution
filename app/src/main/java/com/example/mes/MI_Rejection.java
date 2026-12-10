@@ -36,7 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-public class MI extends BaseActivity {
+public class MI_Rejection extends BaseActivity {
 
     private ImageView btnBack;
     private TextInputLayout tilSelectProcess;
@@ -74,7 +74,7 @@ public class MI extends BaseActivity {
         if (!com.example.mes.api.login.role.hasAccess(UserSession.getUserRole(this), "mi")) {
             new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                     .setTitle("Access Denied")
-                    .setMessage("You do not have permission to access MI Production.")
+                    .setMessage("You do not have permission to access MI Rejection.")
                     .setCancelable(false)
                     .setPositiveButton("OK", (dialog, which) -> finish())
                     .show();
@@ -245,7 +245,7 @@ public class MI extends BaseActivity {
             processName = "AOI";
         }
 
-        Log.i("MI", "📲 [REQUISITION SCANNED] Processing req_no: '" + finalReqNo + "' for process: '" + processName + "'");
+        Log.i("MI_Rejection", "📲 [REQUISITION SCANNED] Processing req_no: '" + finalReqNo + "' for process: '" + processName + "'");
 
         if (progressBar != null) {
             progressBar.show();
@@ -257,7 +257,7 @@ public class MI extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Log.i("MI", "🎉 [MI SUCCESS] Loaded " + items.size() + " items for requisition: " + finalReqNo);
+                Log.i("MI_Rejection", "🎉 [MI SUCCESS] Loaded " + items.size() + " items for requisition: " + finalReqNo);
                 displayMiItems(items);
                 if (layoutBottomActions != null) {
                     layoutBottomActions.setVisibility(View.VISIBLE);
@@ -269,12 +269,12 @@ public class MI extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Log.e("MI", "❌ [MI FAILURE] " + errorMessage);
+                Log.e("MI_Rejection", "❌ [MI FAILURE] " + errorMessage);
                 clearMiCards();
                 if (tilScanInput != null) {
                     tilScanInput.setError(null);
                 }
-                Toast.makeText(MI.this, errorMessage, Toast.LENGTH_LONG).show();
+                Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
                 if (etScanInput != null) {
                     etScanInput.setText("");
                     etScanInput.requestFocus();
@@ -392,12 +392,12 @@ public class MI extends BaseActivity {
                             isFormatting[0] = false;
 
                             if (duplicateFound != null) {
-                                Toast.makeText(MI.this, "Duplicate Serial: '" + duplicateFound + "' already scanned! Blocked.", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MI_Rejection.this, "Duplicate Serial: '" + duplicateFound + "' already scanned! Blocked.", Toast.LENGTH_SHORT).show();
                                 if (tilSerialTextArea != null) {
                                     tilSerialTextArea.setError("Duplicate: " + duplicateFound);
                                 }
                             } else {
-                                Toast.makeText(MI.this, "Serial count cannot exceed Rejection Qty (" + maxQty + ")!", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MI_Rejection.this, "Serial count cannot exceed Rejection Qty (" + maxQty + ")!", Toast.LENGTH_SHORT).show();
                                 if (tilSerialTextArea != null) {
                                     tilSerialTextArea.setError("Exceeds max allowed quantity: " + maxQty);
                                 }
@@ -430,7 +430,7 @@ public class MI extends BaseActivity {
                 });
             }
 
-            cardMiItem.setOnClickListener(v -> new CustomOptionPopup(MI.this)
+            cardMiItem.setOnClickListener(v -> new CustomOptionPopup(MI_Rejection.this)
                     .setTitle("Select Type")
                     .addOption(R.drawable.ic_person, "Serialized")
                     .addOption(R.drawable.ic_person, "Non-Serialized")
@@ -439,12 +439,12 @@ public class MI extends BaseActivity {
                         item.setSelected(true);
                         item.setSerialized(isSerialized);
 
-                        cardMiItem.setStrokeColor(ContextCompat.getColor(MI.this, R.color.primary));
+                        cardMiItem.setStrokeColor(ContextCompat.getColor(MI_Rejection.this, R.color.primary));
                         cardMiItem.setStrokeWidth(dpToPx(2));
 
                         if (tvSelectionBadge != null) {
                             tvSelectionBadge.setText(isSerialized ? "Serialized" : "Non-Serialized");
-                            tvSelectionBadge.setTextColor(ContextCompat.getColor(MI.this, R.color.primary));
+                            tvSelectionBadge.setTextColor(ContextCompat.getColor(MI_Rejection.this, R.color.primary));
                         }
 
                         if (tilRejectionQty != null) {
@@ -566,7 +566,7 @@ public class MI extends BaseActivity {
             createdBy = "System";
         }
 
-        Log.i("MI", "🚀 [POSTING MI REJECTION] Saving rejection for req_no: " + scannedReqNo + " with " + itemList.size() + " items.");
+        Log.i("MI_Rejection", "🚀 [POSTING MI REJECTION] Saving rejection for req_no: " + scannedReqNo + " with " + itemList.size() + " items.");
 
         if (progressBar != null) {
             progressBar.show();
@@ -578,7 +578,7 @@ public class MI extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Toast.makeText(MI.this, message, Toast.LENGTH_LONG).show();
+                Toast.makeText(MI_Rejection.this, message, Toast.LENGTH_LONG).show();
                 clearInput();
             }
 
@@ -587,8 +587,8 @@ public class MI extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Toast.makeText(MI.this, errorMessage, Toast.LENGTH_LONG).show();
-                Log.e("MI", "❌ [POST MI FAILURE] " + errorMessage);
+                Toast.makeText(MI_Rejection.this, errorMessage, Toast.LENGTH_LONG).show();
+                Log.e("MI_Rejection", "❌ [POST MI FAILURE] " + errorMessage);
             }
         });
     }

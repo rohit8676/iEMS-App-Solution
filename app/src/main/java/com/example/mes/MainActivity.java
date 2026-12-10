@@ -91,13 +91,23 @@ public class MainActivity extends BaseActivity {
                 if (!role.hasAccess(userRole, "mi")) {
                     new MaterialAlertDialogBuilder(this)
                             .setTitle("Access Denied")
-                            .setMessage("You do not have permission to access MI Production.")
+                            .setMessage("You do not have permission to access MI.")
                             .setPositiveButton("OK", null)
                             .show();
                     return;
                 }
-                Intent intent = new Intent(MainActivity.this, MI.class);
-                startActivity(intent);
+                new CustomOptionPopup(MainActivity.this)
+                        .setTitle("Select MI Module")
+                        .addOption(R.drawable.ic_person, "1. MI Production")
+                        .addOption(R.drawable.ic_person, "2. MI Rejection")
+                        .setOnOptionSelectedListener((index, optionItem) -> {
+                            if (index == 0) {
+                                startActivity(new Intent(MainActivity.this, MI_Production.class));
+                            } else {
+                                startActivity(new Intent(MainActivity.this, MI_Rejection.class));
+                            }
+                        })
+                        .show();
             });
         }
 
