@@ -26,6 +26,11 @@ public class smt_production_postapi {
         void onFailure(String errorMessage);
     }
 
+    private static String sanitizeInput(String input) {
+        if (input == null) return "";
+        return input.replace("\r", "").replace("\n", "").replace("\t", "").trim();
+    }
+
     public static void postSmtProductionData(
             final String scannedReqNo,
             final String reqDate,
@@ -38,12 +43,15 @@ public class smt_production_postapi {
             final String status,
             final PostCallback callback
     ) {
-        if (scannedReqNo == null || scannedReqNo.trim().isEmpty()) {
+        final String cleanReqNo = sanitizeInput(scannedReqNo);
+        final String cleanSerial = sanitizeInput(serialNumber);
+
+        if (cleanReqNo.isEmpty()) {
             postFailure(callback, "Requisition number is invalid.");
             return;
         }
 
-        if (serialNumber == null || serialNumber.trim().isEmpty()) {
+        if (cleanSerial.isEmpty()) {
             postFailure(callback, "Serial number is invalid.");
             return;
         }
@@ -60,14 +68,68 @@ public class smt_production_postapi {
                 connection.setAutoCommit(true);
                 ensureTablesExist(connection);
 
-                final String cleanReqNo = scannedReqNo.trim();
-                final String cleanReqDate = reqDate != null ? reqDate.trim() : "";
-                final String cleanBomCode = bomCode != null ? bomCode.trim() : "";
-                final String cleanPartNo = partNumber != null ? partNumber.trim() : "N/A";
-                final String cleanTargetQty = targetPcbQty != null ? targetPcbQty.trim() : "0";
-                final String cleanSerial = serialNumber.trim();
-                final String cleanStatus = status != null ? status.trim() : "OK";
-                String currentProcess = processName != null ? processName : "X-ray";
+                final String cleanReqDate = sanitizeInput(reqDate);
+                final String cleanBomCode = sanitizeInput(bomCode);
+                final String cleanPartNo = sanitizeInput(partNumber);
+                final String cleanTargetQty = sanitizeInput(targetPcbQty);
+                final String cleanStatus = sanitizeInput(status);
+                String currentProcess = processName != null ? sanitizeInput(processName) : "Acq-PCB";
+
+                // If process is Acq-PCB, validate that serial number exists in ve_pcb_serialnumber_list or ve_pcb_serialnumber against req_no
+                if (currentProcess.equalsIgnoreCase("Acq-PCB")) {
+                    boolean existsInPcb = false;
+                    String matchedDbReqNo = "";
+
+                    String[] tables = new String[]{"ve_pcb_serialnumber_list", "ve_pcb_serialnumber", "ve_pcb_serials"};
+                    String[] serialCols = new String[]{"serial_number", "serial_no", "serial", "pcb_serial", "barcode"};
+                    String[] reqCols = new String[]{"req_no", "requisition_no", "req_id", "job_card_no", "bom_code"};
+
+                    for (String tbl : tables) {
+                        if (existsInPcb) break;
+                        for (String sCol : serialCols) {
+                            if (existsInPcb) break;
+                            for (String rCol : reqCols) {
+                                if (existsInPcb) break;
+                                try {
+                                    String q = "SELECT TOP 1 [" + rCol + "] FROM [iEMS].[dbo].[" + tbl + "] " +
+                                            "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE([" + sCol + "], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?)))";
+                                    try (PreparedStatement stmt = connection.prepareStatement(q)) {
+                                        stmt.setString(1, cleanSerial);
+                                        try (ResultSet rs = stmt.executeQuery()) {
+                                            if (rs.next()) {
+                                                matchedDbReqNo = rs.getString(1);
+                                                if (matchedDbReqNo == null) matchedDbReqNo = "";
+                                                matchedDbReqNo = sanitizeInput(matchedDbReqNo);
+
+                                                String cleanReqDigits = cleanReqNo.replaceAll("[^0-9]", "");
+                                                String dbReqDigits = matchedDbReqNo.replaceAll("[^0-9]", "");
+
+                                                if (matchedDbReqNo.isEmpty()
+                                                        || cleanReqNo.equalsIgnoreCase(matchedDbReqNo)
+                                                        || cleanReqNo.toLowerCase().contains(matchedDbReqNo.toLowerCase())
+                                                        || matchedDbReqNo.toLowerCase().contains(cleanReqNo.toLowerCase())
+                                                        || (!cleanReqDigits.isEmpty() && cleanReqDigits.equals(dbReqDigits))) {
+                                                    existsInPcb = true;
+                                                    Log.i(TAG, "✅ Serial [" + cleanSerial + "] validated successfully in table [" + tbl + "]! DB req_no: '" + matchedDbReqNo + "', Scanned req_no: '" + cleanReqNo + "'");
+                                                } else {
+                                                    Log.w(TAG, "⚠️ Serial [" + cleanSerial + "] found in [" + tbl + "], but DB req_no '" + matchedDbReqNo + "' vs Scanned req_no '" + cleanReqNo + "' didn't match.");
+                                                }
+                                            }
+                                        }
+                                    }
+                                } catch (Exception e) {
+                                    // Column or table doesn't exist for this iteration, continue to next
+                                }
+                            }
+                        }
+                    }
+
+                    if (!existsInPcb) {
+                        rollbackQuietly(connection);
+                        postFailure(callback, "Validation Failed! Serial number '" + cleanSerial + "' does not exist for Requisition No '" + cleanReqNo + "' in PCB serial list.");
+                        return;
+                    }
+                }
 
                 connection.setAutoCommit(false);
 
@@ -102,7 +164,7 @@ public class smt_production_postapi {
                         headerStmt.setString(4, cleanPartNo);
                         headerStmt.setString(5, cleanTargetQty);
                         headerStmt.setString(6, currentProcess);
-                        headerStmt.setString(7, createdBy != null ? createdBy : "System");
+                        headerStmt.setString(7, createdBy != null ? sanitizeInput(createdBy) : "System");
                         try (ResultSet rs = headerStmt.executeQuery()) {
                             if (rs.next()) {
                                 productionId = rs.getInt(1);

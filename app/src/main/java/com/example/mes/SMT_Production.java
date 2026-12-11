@@ -22,7 +22,6 @@ import com.example.mes.api.smt.smt_production_postapi;
 import com.example.mes.components.CustomOptionPopup;
 import com.example.mes.components.RoundedProgressBar;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -98,16 +97,16 @@ public class SMT_Production extends BaseActivity {
         TextView tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
         TextView tvHeaderSubtitle = findViewById(R.id.tvHeaderSubtitle);
         if (tvHeaderTitle != null) tvHeaderTitle.setText("SMT Production");
-        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("SMT Production Entry (X-ray)");
+        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("SMT Production Entry");
     }
 
     private void setupDropdown() {
         if (actvSelectProcess != null) {
-            String[] processes = new String[]{"X-ray"};
+            String[] processes = new String[]{"Acq-PCB", "X-ray"};
             ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
             actvSelectProcess.setAdapter(adapter);
-            actvSelectProcess.setText("X-ray", false);
-            actvSelectProcess.setDropDownHeight(dpToPx(120));
+            actvSelectProcess.setText("Acq-PCB", false);
+            actvSelectProcess.setDropDownHeight(dpToPx(100));
 
             actvSelectProcess.setOnItemClickListener((parent, view, position, id) -> {
                 clearInput();
@@ -166,9 +165,7 @@ public class SMT_Production extends BaseActivity {
                         String cleanSerial = input.replace("\n", "").replace("\r", "").trim();
                         if (!cleanSerial.isEmpty()) {
                             isSerialScanLocked = true;
-                            if (etScanSerial != null) {
-                                etScanSerial.setEnabled(false);
-                            }
+                            etScanSerial.setEnabled(false);
                             hideKeyboard();
                             processScannedSerial(cleanSerial);
                         }
@@ -181,9 +178,7 @@ public class SMT_Production extends BaseActivity {
                     String serialNo = etScanSerial.getText() != null ? etScanSerial.getText().toString().replace("\n", "").replace("\r", "").trim() : "";
                     if (!serialNo.isEmpty() && !isSerialScanLocked) {
                         isSerialScanLocked = true;
-                        if (etScanSerial != null) {
-                            etScanSerial.setEnabled(false);
-                        }
+                        etScanSerial.setEnabled(false);
                         hideKeyboard();
                         processScannedSerial(serialNo);
                     }
@@ -227,7 +222,7 @@ public class SMT_Production extends BaseActivity {
                                 etScanInput.setEnabled(false);
                             }
                             hideKeyboard();
-                            fetchProductionData(cleanReqNo);
+                            processScannedRequisition(cleanReqNo);
                         }
                     } else {
                         if (scanHandler != null && scanRunnable != null) {
@@ -242,7 +237,7 @@ public class SMT_Production extends BaseActivity {
                                     etScanInput.setEnabled(false);
                                 }
                                 hideKeyboard();
-                                fetchProductionData(currentText);
+                                processScannedRequisition(currentText);
                             }
                         };
                         scanHandler.postDelayed(scanRunnable, 600);
@@ -262,7 +257,7 @@ public class SMT_Production extends BaseActivity {
                             etScanInput.setEnabled(false);
                         }
                         hideKeyboard();
-                        fetchProductionData(reqNo);
+                        processScannedRequisition(reqNo);
                     }
                     return true;
                 }
@@ -271,8 +266,8 @@ public class SMT_Production extends BaseActivity {
         }
     }
 
-    private void fetchProductionData(String reqNo) {
-        Log.i("SMT_Production", "📲 [REQUISITION SCANNED] Fetching req_no from ve_rm_requisitions for: '" + reqNo + "'");
+    private void processScannedRequisition(String reqNo) {
+        Log.i("SMT_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "'");
 
         if (progressBar != null) {
             progressBar.show();
@@ -285,8 +280,17 @@ public class SMT_Production extends BaseActivity {
                     progressBar.hide();
                 }
                 currentProductionData = data;
-                Log.i("SMT_Production", "🎉 [SUCCESS] Loaded req_no: " + data.getReqNo() + ", part: " + data.getPartNumber() + ", bom: " + data.getBomCode());
-                displayProductionContent(data);
+                Log.i("SMT_Production", "🎉 [SMT PROD SUCCESS] Loaded requisition: " + reqNo);
+                displayProductionHeader(data);
+                if (layoutSerialScanContainer != null) {
+                    layoutSerialScanContainer.setVisibility(View.VISIBLE);
+                }
+                if (etScanSerial != null) {
+                    etScanSerial.setEnabled(true);
+                    etScanSerial.setText("");
+                    etScanSerial.requestFocus();
+                }
+                hideKeyboard();
             }
 
             @Override
@@ -294,8 +298,11 @@ public class SMT_Production extends BaseActivity {
                 if (progressBar != null) {
                     progressBar.hide();
                 }
-                Log.e("SMT_Production", "❌ [FAILURE] " + errorMessage);
-                clearContent();
+                Log.e("SMT_Production", "❌ [SMT PROD FAILURE] " + errorMessage);
+                clearProductionCards();
+                if (tilScanInput != null) {
+                    tilScanInput.setError(null);
+                }
                 Toast.makeText(SMT_Production.this, errorMessage, Toast.LENGTH_LONG).show();
                 unlockScanner();
             }
@@ -311,17 +318,16 @@ public class SMT_Production extends BaseActivity {
         hideKeyboard();
     }
 
-    private void displayProductionContent(smt_production_getapi.ProductionData data) {
+    private void displayProductionHeader(smt_production_getapi.ProductionData data) {
         if (containerSmtItems == null) return;
         containerSmtItems.removeAllViews();
 
-        View cardView = LayoutInflater.from(this).inflate(R.layout.item_smt_production_card, containerSmtItems, false);
-
-        TextView tvReqNoValue = cardView.findViewById(R.id.tvReqNoValue);
-        TextView tvReqDateValue = cardView.findViewById(R.id.tvReqDateValue);
-        TextView tvBomCodeValue = cardView.findViewById(R.id.tvBomCodeValue);
-        TextView tvPartNoValue = cardView.findViewById(R.id.tvPartNoValue);
-        TextView tvTargetPcbQtyValue = cardView.findViewById(R.id.tvTargetPcbQtyValue);
+        View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_smt_production_card, containerSmtItems, false);
+        TextView tvReqNoValue = headerCardView.findViewById(R.id.tvReqNoValue);
+        TextView tvReqDateValue = headerCardView.findViewById(R.id.tvReqDateValue);
+        TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);
+        TextView tvPartNoValue = headerCardView.findViewById(R.id.tvPartNoValue);
+        TextView tvTargetPcbQtyValue = headerCardView.findViewById(R.id.tvTargetPcbQtyValue);
 
         if (tvReqNoValue != null) tvReqNoValue.setText(data.getReqNo());
         if (tvReqDateValue != null) tvReqDateValue.setText(data.getReqDate());
@@ -329,19 +335,7 @@ public class SMT_Production extends BaseActivity {
         if (tvPartNoValue != null) tvPartNoValue.setText(data.getPartNumber());
         if (tvTargetPcbQtyValue != null) tvTargetPcbQtyValue.setText(data.getTargetPcbQty());
 
-        containerSmtItems.addView(cardView);
-
-        // Show serial scan input container on screen and auto focus
-        if (layoutSerialScanContainer != null) {
-            layoutSerialScanContainer.setVisibility(View.VISIBLE);
-        }
-        if (etScanSerial != null) {
-            etScanSerial.setText("");
-            etScanSerial.setEnabled(true);
-            etScanSerial.setShowSoftInputOnFocus(false);
-            etScanSerial.requestFocus();
-        }
-        hideKeyboard();
+        containerSmtItems.addView(headerCardView);
     }
 
     private void processScannedSerial(String serialNo) {
@@ -356,20 +350,27 @@ public class SMT_Production extends BaseActivity {
             return;
         }
 
-        // Show CustomOptionPopup for OK / NG status selection before saving
-        new CustomOptionPopup(SMT_Production.this)
-                .setTitle("Select Status for Serial: " + serialNo)
-                .addOption(R.drawable.ic_person, "OK")
-                .addOption(R.drawable.ic_person, "NG")
-                .setOnOptionSelectedListener((index, optionItem) -> {
-                    String status = (index == 0) ? "OK" : "NG";
-                    saveSerialWithStatus(serialNo, status);
-                })
-                .show();
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Acq-PCB";
+
+        if (processName.equalsIgnoreCase("Acq-PCB")) {
+            // Acq-PCB process: save automatically without status popup
+            saveSerialWithStatus(serialNo, "OK");
+        } else {
+            // X-ray process: Show CustomOptionPopup for OK / NG status selection before saving
+            new CustomOptionPopup(SMT_Production.this)
+                    .setTitle("Select Status for Serial: " + serialNo)
+                    .addOption(R.drawable.ic_person, "OK")
+                    .addOption(R.drawable.ic_person, "NG")
+                    .setOnOptionSelectedListener((index, optionItem) -> {
+                        String status = (index == 0) ? "OK" : "NG";
+                        saveSerialWithStatus(serialNo, status);
+                    })
+                    .show();
+        }
     }
 
     private void saveSerialWithStatus(String serialNo, String status) {
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "X-ray";
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Acq-PCB";
         String createdBy = UserSession.getUsername(this);
         if (createdBy == null || createdBy.isEmpty()) {
             createdBy = "System";
@@ -397,7 +398,7 @@ public class SMT_Production extends BaseActivity {
                         if (progressBar != null) {
                             progressBar.hide();
                         }
-                        Toast.makeText(SMT_Production.this, message, Toast.LENGTH_LONG).show();
+                        showCustomToast(message, true);
                         unlockSerialScanner();
                     }
 
@@ -406,7 +407,7 @@ public class SMT_Production extends BaseActivity {
                         if (progressBar != null) {
                             progressBar.hide();
                         }
-                        Toast.makeText(SMT_Production.this, errorMessage, Toast.LENGTH_LONG).show();
+                        showCustomToast(errorMessage, false);
                         Log.e("SMT_Production", "❌ [POST SERIAL FAILURE] " + errorMessage);
                         if (tilScanSerial != null) {
                             tilScanSerial.setError(errorMessage);
@@ -427,16 +428,13 @@ public class SMT_Production extends BaseActivity {
         hideKeyboard();
     }
 
-    private void clearContent() {
+    private void clearProductionCards() {
         currentProductionData = null;
         if (containerSmtItems != null) {
             containerSmtItems.removeAllViews();
         }
         if (layoutSerialScanContainer != null) {
             layoutSerialScanContainer.setVisibility(View.GONE);
-        }
-        if (etScanSerial != null) {
-            etScanSerial.setText("");
         }
     }
 
@@ -449,7 +447,7 @@ public class SMT_Production extends BaseActivity {
         if (etScanInput != null) {
             etScanInput.setEnabled(true);
         }
-        clearContent();
+        clearProductionCards();
         if (etScanInput != null) {
             etScanInput.setText("");
             etScanInput.requestFocus();

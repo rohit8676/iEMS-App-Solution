@@ -2,9 +2,14 @@ package com.example.mes;
 
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.OrientationEventListener;
 import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.LayoutRes;
@@ -76,12 +81,39 @@ public abstract class BaseActivity extends AppCompatActivity {
         super.onResume();
         if (!(this instanceof Login)) {
             if (!UserSession.isLoggedIn(this)) {
-                Toast.makeText(this, "Session expired. Please log in again.", Toast.LENGTH_SHORT).show();
+                showCustomToast("Session expired. Please log in again.", false);
                 Intent intent = new Intent(this, Login.class);
                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(intent);
                 finish();
             }
+        }
+    }
+
+    public void showCustomToast(String message, boolean isSuccess) {
+        try {
+            LayoutInflater inflater = getLayoutInflater();
+            View layout = inflater.inflate(R.layout.custom_toast, null);
+
+            TextView text = layout.findViewById(R.id.toastText);
+            if (text != null) {
+                text.setText(message);
+            }
+
+            View card = layout.findViewById(R.id.toastCard);
+            if (card != null) {
+                card.setBackgroundTintList(ColorStateList.valueOf(
+                    Color.parseColor(isSuccess ? "#2E7D32" : "#C62828") // Green for success (#2E7D32), Red for failure (#C62828)
+                ));
+            }
+
+            Toast toast = new Toast(this);
+            toast.setDuration(Toast.LENGTH_LONG);
+            toast.setView(layout);
+            toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 100);
+            toast.show();
+        } catch (Exception e) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         }
     }
 
