@@ -75,7 +75,7 @@ public class smt_production_postapi {
                 final String cleanStatus = sanitizeInput(status);
                 String currentProcess = processName != null ? sanitizeInput(processName) : "Acq-PCB";
 
-                // If process is Acq-PCB, validate that serial number exists in ve_pcb_serialnumber_list or ve_pcb_serialnumber against req_no
+                // Step 1: Validation for Acq-PCB (Must exist in ve_pcb_serialnumber_list or ve_pcb_serialnumber)
                 if (currentProcess.equalsIgnoreCase("Acq-PCB")) {
                     boolean existsInPcb = false;
                     String matchedDbReqNo = "";
@@ -111,22 +111,85 @@ public class smt_production_postapi {
                                                         || (!cleanReqDigits.isEmpty() && cleanReqDigits.equals(dbReqDigits))) {
                                                     existsInPcb = true;
                                                     Log.i(TAG, "✅ Serial [" + cleanSerial + "] validated successfully in table [" + tbl + "]! DB req_no: '" + matchedDbReqNo + "', Scanned req_no: '" + cleanReqNo + "'");
-                                                } else {
-                                                    Log.w(TAG, "⚠️ Serial [" + cleanSerial + "] found in [" + tbl + "], but DB req_no '" + matchedDbReqNo + "' vs Scanned req_no '" + cleanReqNo + "' didn't match.");
                                                 }
                                             }
                                         }
                                     }
-                                } catch (Exception e) {
-                                    // Column or table doesn't exist for this iteration, continue to next
-                                }
+                                } catch (Exception ignored) {}
                             }
                         }
                     }
 
                     if (!existsInPcb) {
-                        rollbackQuietly(connection);
                         postFailure(callback, "Validation Failed! Serial number '" + cleanSerial + "' does not exist for Requisition No '" + cleanReqNo + "' in PCB serial list.");
+                        return;
+                    }
+                }
+
+                // Step 2: Sequential Validation for subsequent processes (SPI -> Acq-PCB, AOI -> SPI, X-ray -> AOI)
+                String prevProcess = null;
+                if (currentProcess.equalsIgnoreCase("SPI")) {
+                    prevProcess = "Acq-PCB";
+                } else if (currentProcess.equalsIgnoreCase("AOI")) {
+                    prevProcess = "SPI";
+                } else if (currentProcess.equalsIgnoreCase("X-ray")) {
+                    prevProcess = "AOI";
+                }
+
+                if (prevProcess != null) {
+                    boolean existsInPrevProcess = false;
+
+                    // 1. Direct query matching serial_number, prevProcess, and req_no in ve_smt_production & ve_smt_production_items
+                    String checkPrevSql = "SELECT TOP 1 i.[id] " +
+                            "FROM [iEMS].[dbo].[ve_smt_production_items] i " +
+                            "INNER JOIN [iEMS].[dbo].[ve_smt_production] h ON i.[production_id] = h.[id] " +
+                            "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
+                            "  AND (LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(h.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', ''))) " +
+                            "  AND (LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(RTRIM(LTRIM(h.[req_no]))) LIKE '%' + LOWER(RTRIM(LTRIM(?))) + '%' OR LOWER(RTRIM(LTRIM(?))) LIKE '%' + LOWER(RTRIM(LTRIM(h.[req_no]))) + '%')";
+
+                    try (PreparedStatement stmtPrev = connection.prepareStatement(checkPrevSql)) {
+                        stmtPrev.setString(1, cleanSerial);
+                        stmtPrev.setString(2, prevProcess);
+                        stmtPrev.setString(3, prevProcess);
+                        stmtPrev.setString(4, cleanReqNo);
+                        stmtPrev.setString(5, cleanReqNo);
+                        stmtPrev.setString(6, cleanReqNo);
+                        try (ResultSet rsPrev = stmtPrev.executeQuery()) {
+                            if (rsPrev.next()) {
+                                existsInPrevProcess = true;
+                                Log.i(TAG, "✅ Prev Process [" + prevProcess + "] validated for serial [" + cleanSerial + "] with req_no [" + cleanReqNo + "]");
+                            }
+                        }
+                    } catch (Exception e) {
+                        Log.w(TAG, "Query 1 check prev process error: " + e.getMessage());
+                    }
+
+                    // 2. Fallback: check if serial exists under prevProcess in ve_smt_production_items regardless of req_no formatting
+                    if (!existsInPrevProcess) {
+                        String fallbackSql = "SELECT TOP 1 i.[id] " +
+                                "FROM [iEMS].[dbo].[ve_smt_production_items] i " +
+                                "INNER JOIN [iEMS].[dbo].[ve_smt_production] h ON i.[production_id] = h.[id] " +
+                                "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
+                                "  AND (LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(h.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', '')))";
+
+                        try (PreparedStatement stmtFB = connection.prepareStatement(fallbackSql)) {
+                            stmtFB.setString(1, cleanSerial);
+                            stmtFB.setString(2, prevProcess);
+                            stmtFB.setString(3, prevProcess);
+                            try (ResultSet rsFB = stmtFB.executeQuery()) {
+                                if (rsFB.next()) {
+                                    existsInPrevProcess = true;
+                                    Log.i(TAG, "✅ Prev Process [" + prevProcess + "] validated by serial match alone for [" + cleanSerial + "]");
+                                }
+                            }
+                        } catch (Exception e) {
+                            Log.w(TAG, "Query 2 fallback check prev process error: " + e.getMessage());
+                        }
+                    }
+
+                    if (!existsInPrevProcess) {
+                        rollbackQuietly(connection);
+                        postFailure(callback, "Validation Failed! Serial number '" + cleanSerial + "' has not been processed in previous step '" + prevProcess + "' for Requisition No '" + cleanReqNo + "'.");
                         return;
                     }
                 }
@@ -190,7 +253,7 @@ public class smt_production_postapi {
                     try (ResultSet rsSerial = stmtSerial.executeQuery()) {
                         if (rsSerial.next()) {
                             rollbackQuietly(connection);
-                            postFailure(callback, "Duplicate Serial Number! Serial '" + cleanSerial + "' has already been saved for this Requisition and Process.");
+                            postFailure(callback, "Duplicate Serial Number! Serial '" + cleanSerial + "' has already been saved for this Requisition and Process '" + currentProcess + "'.");
                             return;
                         }
                     }
@@ -209,7 +272,7 @@ public class smt_production_postapi {
                 }
 
                 connection.commit();
-                postSuccess(callback, "SMT Production Serial [" + cleanSerial + " - " + cleanStatus + "] Saved Successfully!");
+                postSuccess(callback, "SMT Production [" + currentProcess + "] Serial [" + cleanSerial + " - " + cleanStatus + "] Saved Successfully!");
 
             } catch (Exception e) {
                 rollbackQuietly(connection);

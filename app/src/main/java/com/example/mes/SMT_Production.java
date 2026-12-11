@@ -102,11 +102,11 @@ public class SMT_Production extends BaseActivity {
 
     private void setupDropdown() {
         if (actvSelectProcess != null) {
-            String[] processes = new String[]{"Acq-PCB", "X-ray"};
+            String[] processes = new String[]{"Acq-PCB", "SPI", "AOI", "X-ray"};
             ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
             actvSelectProcess.setAdapter(adapter);
             actvSelectProcess.setText("Acq-PCB", false);
-            actvSelectProcess.setDropDownHeight(dpToPx(100));
+            actvSelectProcess.setDropDownHeight(dpToPx(160));
 
             actvSelectProcess.setOnItemClickListener((parent, view, position, id) -> {
                 clearInput();
@@ -303,7 +303,7 @@ public class SMT_Production extends BaseActivity {
                 if (tilScanInput != null) {
                     tilScanInput.setError(null);
                 }
-                Toast.makeText(SMT_Production.this, errorMessage, Toast.LENGTH_LONG).show();
+                showCustomToast(errorMessage, false);
                 unlockScanner();
             }
         });
@@ -340,7 +340,7 @@ public class SMT_Production extends BaseActivity {
 
     private void processScannedSerial(String serialNo) {
         if (currentProductionData == null) {
-            Toast.makeText(this, "Please scan a valid Requisition No first.", Toast.LENGTH_SHORT).show();
+            showCustomToast("Please scan a valid Requisition No first.", false);
             unlockSerialScanner();
             return;
         }
@@ -356,7 +356,7 @@ public class SMT_Production extends BaseActivity {
             // Acq-PCB process: save automatically without status popup
             saveSerialWithStatus(serialNo, "OK");
         } else {
-            // X-ray process: Show CustomOptionPopup for OK / NG status selection before saving
+            // SPI, AOI, X-ray processes: Show CustomOptionPopup for OK / NG status selection before saving
             new CustomOptionPopup(SMT_Production.this)
                     .setTitle("Select Status for Serial: " + serialNo)
                     .addOption(R.drawable.ic_person, "OK")
