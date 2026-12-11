@@ -26,13 +26,17 @@ public class smt_production_getapi {
         private final String bomCode;
         private final String partNumber;
         private final String targetPcbQty;
+        private final String okQty;
+        private final String ngQty;
 
-        public ProductionData(String reqNo, String reqDate, String bomCode, String partNumber, String targetPcbQty) {
+        public ProductionData(String reqNo, String reqDate, String bomCode, String partNumber, String targetPcbQty, String okQty, String ngQty) {
             this.reqNo = reqNo != null ? reqNo.trim() : "";
             this.reqDate = reqDate != null ? reqDate.trim() : "N/A";
             this.bomCode = bomCode != null ? bomCode.trim() : "N/A";
             this.partNumber = partNumber != null ? partNumber.trim() : "N/A";
             this.targetPcbQty = targetPcbQty != null ? targetPcbQty.trim() : "0";
+            this.okQty = okQty != null ? okQty.trim() : "0";
+            this.ngQty = ngQty != null ? ngQty.trim() : "0";
         }
 
         public String getReqNo() { return reqNo; }
@@ -40,6 +44,8 @@ public class smt_production_getapi {
         public String getBomCode() { return bomCode; }
         public String getPartNumber() { return partNumber; }
         public String getTargetPcbQty() { return targetPcbQty; }
+        public String getOkQty() { return okQty; }
+        public String getNgQty() { return ngQty; }
     }
 
     public interface ProductionDataCallback {
@@ -47,8 +53,9 @@ public class smt_production_getapi {
         void onFailure(String errorMessage);
     }
 
-    public static void fetchProductionData(final String scannedReqNo, final ProductionDataCallback callback) {
+    public static void fetchProductionData(final String scannedReqNo, final String processName, final ProductionDataCallback callback) {
         final String cleanReqNo = scannedReqNo != null ? scannedReqNo.trim() : "";
+        final String cleanProcess = processName != null ? processName.trim() : "Acq-PCB";
 
         if (cleanReqNo.isEmpty()) {
             mainHandler.post(() -> callback.onFailure("Please scan or enter a valid Requisition No (req_no)."));
@@ -65,7 +72,7 @@ public class smt_production_getapi {
                     return;
                 }
 
-                // Query only from ve_rm_requisitions for req_no, req_date, bom_code, part_number, target_pcb_qty
+                // 1. Fetch Header details from ve_rm_requisitions
                 String query = "SELECT TOP 1 [req_no], [req_date], [bom_code], [part_number], [target_pcb_qty] " +
                         "FROM [iEMS].[dbo].[ve_rm_requisitions] " +
                         "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?)))";
@@ -81,12 +88,39 @@ public class smt_production_getapi {
                     String partNumber = resultSet.getString("part_number");
                     String targetPcbQty = resultSet.getString("target_pcb_qty");
 
+                    // 2. Query OK and NG counts from ve_smt_production_items & ve_smt_production for this process
+                    int okCount = 0;
+                    int ngCount = 0;
+
+                    String countSql = "SELECT " +
+                            "SUM(CASE WHEN LOWER(RTRIM(LTRIM(i.[status]))) = 'ok' THEN 1 ELSE 0 END) AS ok_cnt, " +
+                            "SUM(CASE WHEN LOWER(RTRIM(LTRIM(i.[status]))) = 'ng' THEN 1 ELSE 0 END) AS ng_cnt " +
+                            "FROM [iEMS].[dbo].[ve_smt_production_items] i " +
+                            "INNER JOIN [iEMS].[dbo].[ve_smt_production] h ON i.[production_id] = h.[id] " +
+                            "WHERE LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
+                            "  AND LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?)))";
+
+                    try (PreparedStatement countStmt = connection.prepareStatement(countSql)) {
+                        countStmt.setString(1, cleanReqNo);
+                        countStmt.setString(2, cleanProcess);
+                        try (ResultSet rsCount = countStmt.executeQuery()) {
+                            if (rsCount.next()) {
+                                okCount = rsCount.getInt("ok_cnt");
+                                ngCount = rsCount.getInt("ng_cnt");
+                            }
+                        }
+                    } catch (Exception e) {
+                        Log.w(TAG, "Could not fetch OK/NG counts: " + e.getMessage());
+                    }
+
                     ProductionData data = new ProductionData(
                             reqNo != null ? reqNo : cleanReqNo,
                             reqDate != null ? reqDate : "N/A",
                             bomCode != null ? bomCode : "N/A",
                             partNumber != null ? partNumber : "N/A",
-                            targetPcbQty != null ? targetPcbQty : "0"
+                            targetPcbQty != null ? targetPcbQty : "0",
+                            String.valueOf(okCount),
+                            String.valueOf(ngCount)
                     );
 
                     mainHandler.post(() -> callback.onSuccess(data));

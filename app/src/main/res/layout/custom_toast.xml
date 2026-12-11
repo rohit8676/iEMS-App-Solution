@@ -16,6 +16,6 @@
         android:paddingVertical="10dp"
         android:textColor="@color/white"
         android:textSize="14sp"
-        android:textStyle="bold" />
+        android:textStyle="normal" />
 
 </com.google.android.material.card.MaterialCardView>

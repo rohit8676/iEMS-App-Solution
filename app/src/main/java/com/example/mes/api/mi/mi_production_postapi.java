@@ -26,6 +26,189 @@ public class mi_production_postapi {
         void onFailure(String errorMessage);
     }
 
+    public interface SerialValidationCallback {
+        void onValidationSuccess(String message);
+        void onValidationFailure(String errorMessage);
+    }
+
+    private static String sanitizeInput(String input) {
+        if (input == null) return "";
+        return input.replace("\r", "").replace("\n", "").replace("\t", "").trim();
+    }
+
+    public static void validateSerialForProcess(
+            final String scannedReqNo,
+            final String processName,
+            final String serialNumber,
+            final SerialValidationCallback callback
+    ) {
+        final String cleanReqNo = sanitizeInput(scannedReqNo);
+        final String cleanSerial = sanitizeInput(serialNumber);
+        String currentProcess = processName != null ? sanitizeInput(processName) : "Input";
+
+        if (cleanReqNo.isEmpty()) {
+            postValidationFailure(callback, "Requisition number is invalid.");
+            return;
+        }
+
+        if (cleanSerial.isEmpty()) {
+            postValidationFailure(callback, "Serial number is invalid.");
+            return;
+        }
+
+        executor.execute(() -> {
+            try (Connection connection = DatabaseConnection.getConnection()) {
+                if (connection == null) {
+                    postValidationFailure(callback, "Failed to connect to database.");
+                    return;
+                }
+
+                // Step 1: Validation for Input process (Must exist in ve_pcb_serialnumber_list or ve_pcb_serialnumber)
+                if (currentProcess.equalsIgnoreCase("Input")) {
+                    boolean existsInPcb = false;
+                    String matchedDbReqNo = "";
+
+                    String[] tables = new String[]{"ve_pcb_serialnumber_list", "ve_pcb_serialnumber", "ve_pcb_serials"};
+                    String[] serialCols = new String[]{"serial_number", "serial_no", "serial", "pcb_serial", "barcode"};
+                    String[] reqCols = new String[]{"req_no", "requisition_no", "req_id", "job_card_no", "bom_code"};
+
+                    for (String tbl : tables) {
+                        if (existsInPcb) break;
+                        for (String sCol : serialCols) {
+                            if (existsInPcb) break;
+                            for (String rCol : reqCols) {
+                                if (existsInPcb) break;
+                                try {
+                                    String q = "SELECT TOP 1 [" + rCol + "] FROM [iEMS].[dbo].[" + tbl + "] " +
+                                            "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE([" + sCol + "], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?)))";
+                                    try (PreparedStatement stmt = connection.prepareStatement(q)) {
+                                        stmt.setString(1, cleanSerial);
+                                        try (ResultSet rs = stmt.executeQuery()) {
+                                            if (rs.next()) {
+                                                matchedDbReqNo = rs.getString(1);
+                                                if (matchedDbReqNo == null) matchedDbReqNo = "";
+                                                matchedDbReqNo = sanitizeInput(matchedDbReqNo);
+
+                                                String cleanReqDigits = cleanReqNo.replaceAll("[^0-9]", "");
+                                                String dbReqDigits = matchedDbReqNo.replaceAll("[^0-9]", "");
+
+                                                if (matchedDbReqNo.isEmpty()
+                                                        || cleanReqNo.equalsIgnoreCase(matchedDbReqNo)
+                                                        || cleanReqNo.toLowerCase().contains(matchedDbReqNo.toLowerCase())
+                                                        || matchedDbReqNo.toLowerCase().contains(cleanReqNo.toLowerCase())
+                                                        || (!cleanReqDigits.isEmpty() && cleanReqDigits.equals(dbReqDigits))) {
+                                                    existsInPcb = true;
+                                                    Log.i(TAG, "✅ Serial [" + cleanSerial + "] validated in table [" + tbl + "]! DB req_no: '" + matchedDbReqNo + "'");
+                                                }
+                                            }
+                                        }
+                                    }
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                    }
+
+                    if (!existsInPcb) {
+                        postValidationFailure(callback, "Serial " + cleanSerial + " Not Found");
+                        return;
+                    }
+                }
+
+                // Step 2: Sequential Validation for subsequent processes (Input -> Pre-AOI -> AOI -> Test -> CC -> Glue -> OQA)
+                String prevProcess = null;
+                if (currentProcess.equalsIgnoreCase("Pre-AOI")) {
+                    prevProcess = "Input";
+                } else if (currentProcess.equalsIgnoreCase("AOI")) {
+                    prevProcess = "Pre-AOI";
+                } else if (currentProcess.equalsIgnoreCase("Test")) {
+                    prevProcess = "AOI";
+                } else if (currentProcess.equalsIgnoreCase("CC")) {
+                    prevProcess = "Test";
+                } else if (currentProcess.equalsIgnoreCase("Glue")) {
+                    prevProcess = "CC";
+                } else if (currentProcess.equalsIgnoreCase("OQA")) {
+                    prevProcess = "Glue";
+                }
+
+                if (prevProcess != null) {
+                    boolean existsInPrevProcess = false;
+                    String prevStatus = null;
+
+                    String checkPrevSql = "SELECT TOP 1 i.[status] " +
+                            "FROM [iEMS].[dbo].[ve_mi_production_items] i " +
+                            "INNER JOIN [iEMS].[dbo].[ve_mi_production] h ON i.[production_id] = h.[id] " +
+                            "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
+                            "  AND (LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(h.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', ''))) " +
+                            "  AND (LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(RTRIM(LTRIM(h.[req_no]))) LIKE '%' + LOWER(RTRIM(LTRIM(?))) + '%' OR LOWER(RTRIM(LTRIM(?))) LIKE '%' + LOWER(RTRIM(LTRIM(h.[req_no]))) + '%')";
+
+                    try (PreparedStatement stmtPrev = connection.prepareStatement(checkPrevSql)) {
+                        stmtPrev.setString(1, cleanSerial);
+                        stmtPrev.setString(2, prevProcess);
+                        stmtPrev.setString(3, prevProcess);
+                        stmtPrev.setString(4, cleanReqNo);
+                        stmtPrev.setString(5, cleanReqNo);
+                        stmtPrev.setString(6, cleanReqNo);
+                        try (ResultSet rsPrev = stmtPrev.executeQuery()) {
+                            if (rsPrev.next()) {
+                                existsInPrevProcess = true;
+                                prevStatus = rsPrev.getString("status");
+                            }
+                        }
+                    } catch (Exception e) {
+                        Log.w(TAG, "Query 1 check prev process error: " + e.getMessage());
+                    }
+
+                    if (!existsInPrevProcess) {
+                        String fallbackSql = "SELECT TOP 1 i.[status] " +
+                                "FROM [iEMS].[dbo].[ve_mi_production_items] i " +
+                                "INNER JOIN [iEMS].[dbo].[ve_mi_production] h ON i.[production_id] = h.[id] " +
+                                "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
+                                "  AND (LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(h.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', '')))";
+
+                        try (PreparedStatement stmtFB = connection.prepareStatement(fallbackSql)) {
+                            stmtFB.setString(1, cleanSerial);
+                            stmtFB.setString(2, prevProcess);
+                            stmtFB.setString(3, prevProcess);
+                            try (ResultSet rsFB = stmtFB.executeQuery()) {
+                                if (rsFB.next()) {
+                                    existsInPrevProcess = true;
+                                    prevStatus = rsFB.getString("status");
+                                }
+                            }
+                        } catch (Exception e) {
+                            Log.w(TAG, "Query 2 fallback check prev process error: " + e.getMessage());
+                        }
+                    }
+
+                    if (!existsInPrevProcess) {
+                        postValidationFailure(callback, "Serial " + cleanSerial + " not processed in " + prevProcess);
+                        return;
+                    }
+
+                    if (prevStatus != null && prevStatus.trim().equalsIgnoreCase("NG")) {
+                        postValidationFailure(callback, "Serial " + cleanSerial + " is NG at " + prevProcess);
+                        return;
+                    }
+                }
+
+                postValidationSuccess(callback, "Serial validated successfully.");
+
+            } catch (Exception e) {
+                postValidationFailure(callback, "Database error during validation: " + e.getMessage());
+            }
+        });
+    }
+
+    private static void postValidationSuccess(final SerialValidationCallback callback, final String message) {
+        if (callback == null) return;
+        mainHandler.post(() -> callback.onValidationSuccess(message));
+    }
+
+    private static void postValidationFailure(final SerialValidationCallback callback, final String errorMessage) {
+        if (callback == null) return;
+        mainHandler.post(() -> callback.onValidationFailure(errorMessage));
+    }
+
     public static void postMiProductionData(
             final String scannedReqNo,
             final String reqDate,
@@ -38,12 +221,15 @@ public class mi_production_postapi {
             final String status,
             final PostCallback callback
     ) {
-        if (scannedReqNo == null || scannedReqNo.trim().isEmpty()) {
+        final String cleanReqNo = sanitizeInput(scannedReqNo);
+        final String cleanSerial = sanitizeInput(serialNumber);
+
+        if (cleanReqNo.isEmpty()) {
             postFailure(callback, "Requisition number is invalid.");
             return;
         }
 
-        if (serialNumber == null || serialNumber.trim().isEmpty()) {
+        if (cleanSerial.isEmpty()) {
             postFailure(callback, "Serial number is invalid.");
             return;
         }
@@ -60,14 +246,12 @@ public class mi_production_postapi {
                 connection.setAutoCommit(true);
                 ensureTablesExist(connection);
 
-                final String cleanReqNo = scannedReqNo.trim();
-                final String cleanReqDate = reqDate != null ? reqDate.trim() : "";
-                final String cleanBomCode = bomCode != null ? bomCode.trim() : "";
-                final String cleanPartNo = partNumber != null ? partNumber.trim() : "N/A";
-                final String cleanTargetQty = targetPcbQty != null ? targetPcbQty.trim() : "0";
-                final String cleanSerial = serialNumber.trim();
-                final String cleanStatus = status != null ? status.trim() : "OK";
-                String currentProcess = processName != null ? processName : "AOI";
+                final String cleanReqDate = sanitizeInput(reqDate);
+                final String cleanBomCode = sanitizeInput(bomCode);
+                final String cleanPartNo = sanitizeInput(partNumber);
+                final String cleanTargetQty = sanitizeInput(targetPcbQty);
+                final String cleanStatus = sanitizeInput(status);
+                String currentProcess = processName != null ? sanitizeInput(processName) : "Input";
 
                 connection.setAutoCommit(false);
 
@@ -102,7 +286,7 @@ public class mi_production_postapi {
                         headerStmt.setString(4, cleanPartNo);
                         headerStmt.setString(5, cleanTargetQty);
                         headerStmt.setString(6, currentProcess);
-                        headerStmt.setString(7, createdBy != null ? createdBy : "System");
+                        headerStmt.setString(7, createdBy != null ? sanitizeInput(createdBy) : "System");
                         try (ResultSet rs = headerStmt.executeQuery()) {
                             if (rs.next()) {
                                 productionId = rs.getInt(1);
@@ -128,7 +312,7 @@ public class mi_production_postapi {
                     try (ResultSet rsSerial = stmtSerial.executeQuery()) {
                         if (rsSerial.next()) {
                             rollbackQuietly(connection);
-                            postFailure(callback, "Duplicate Serial Number! Serial '" + cleanSerial + "' has already been saved for this Requisition and Process.");
+                            postFailure(callback, "Duplicate Serial Number");
                             return;
                         }
                     }
@@ -147,7 +331,7 @@ public class mi_production_postapi {
                 }
 
                 connection.commit();
-                postSuccess(callback, "MI Production Serial [" + cleanSerial + " - " + cleanStatus + "] Saved Successfully!");
+                postSuccess(callback, cleanSerial + " Saved Successfully");
 
             } catch (Exception e) {
                 rollbackQuietly(connection);

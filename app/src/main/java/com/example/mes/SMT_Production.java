@@ -267,13 +267,14 @@ public class SMT_Production extends BaseActivity {
     }
 
     private void processScannedRequisition(String reqNo) {
-        Log.i("SMT_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "'");
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Acq-PCB";
+        Log.i("SMT_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "' for process: " + processName);
 
         if (progressBar != null) {
             progressBar.show();
         }
 
-        smt_production_getapi.fetchProductionData(reqNo, new smt_production_getapi.ProductionDataCallback() {
+        smt_production_getapi.fetchProductionData(reqNo, processName, new smt_production_getapi.ProductionDataCallback() {
             @Override
             public void onSuccess(smt_production_getapi.ProductionData data) {
                 if (progressBar != null) {
@@ -328,12 +329,16 @@ public class SMT_Production extends BaseActivity {
         TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);
         TextView tvPartNoValue = headerCardView.findViewById(R.id.tvPartNoValue);
         TextView tvTargetPcbQtyValue = headerCardView.findViewById(R.id.tvTargetPcbQtyValue);
+        TextView tvOkQtyValue = headerCardView.findViewById(R.id.tvOkQtyValue);
+        TextView tvNgQtyValue = headerCardView.findViewById(R.id.tvNgQtyValue);
 
         if (tvReqNoValue != null) tvReqNoValue.setText(data.getReqNo());
         if (tvReqDateValue != null) tvReqDateValue.setText(data.getReqDate());
         if (tvBomCodeValue != null) tvBomCodeValue.setText(data.getBomCode());
         if (tvPartNoValue != null) tvPartNoValue.setText(data.getPartNumber());
         if (tvTargetPcbQtyValue != null) tvTargetPcbQtyValue.setText(data.getTargetPcbQty());
+        if (tvOkQtyValue != null) tvOkQtyValue.setText(data.getOkQty());
+        if (tvNgQtyValue != null) tvNgQtyValue.setText(data.getNgQty());
 
         containerSmtItems.addView(headerCardView);
     }
@@ -352,21 +357,51 @@ public class SMT_Production extends BaseActivity {
 
         String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Acq-PCB";
 
-        if (processName.equalsIgnoreCase("Acq-PCB")) {
-            // Acq-PCB process: save automatically without status popup
-            saveSerialWithStatus(serialNo, "OK");
-        } else {
-            // SPI, AOI, X-ray processes: Show CustomOptionPopup for OK / NG status selection before saving
-            new CustomOptionPopup(SMT_Production.this)
-                    .setTitle("Select Status for Serial: " + serialNo)
-                    .addOption(R.drawable.ic_person, "OK")
-                    .addOption(R.drawable.ic_person, "NG")
-                    .setOnOptionSelectedListener((index, optionItem) -> {
-                        String status = (index == 0) ? "OK" : "NG";
-                        saveSerialWithStatus(serialNo, status);
-                    })
-                    .show();
+        if (progressBar != null) {
+            progressBar.show();
         }
+
+        // Validate serial number IMMEDIATELY at scan time before showing popup or saving!
+        smt_production_postapi.validateSerialForProcess(
+                currentProductionData.getReqNo(),
+                processName,
+                serialNo,
+                new smt_production_postapi.SerialValidationCallback() {
+                    @Override
+                    public void onValidationSuccess(String message) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        if (processName.equalsIgnoreCase("Acq-PCB")) {
+                            // Acq-PCB process: save automatically without status popup
+                            saveSerialWithStatus(serialNo, "OK");
+                        } else {
+                            // SPI, AOI, X-ray processes: Show CustomOptionPopup for OK / NG status selection
+                            new CustomOptionPopup(SMT_Production.this)
+                                    .setTitle("Select Status for Serial: " + serialNo)
+                                    .addOption(R.drawable.ic_person, "OK")
+                                    .addOption(R.drawable.ic_person, "NG")
+                                    .setOnOptionSelectedListener((index, optionItem) -> {
+                                        String status = (index == 0) ? "OK" : "NG";
+                                        saveSerialWithStatus(serialNo, status);
+                                    })
+                                    .show();
+                        }
+                    }
+
+                    @Override
+                    public void onValidationFailure(String errorMessage) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        showCustomToast(errorMessage, false);
+                        if (tilScanSerial != null) {
+                            tilScanSerial.setError(errorMessage);
+                        }
+                        unlockSerialScanner();
+                    }
+                }
+        );
     }
 
     private void saveSerialWithStatus(String serialNo, String status) {
@@ -399,6 +434,23 @@ public class SMT_Production extends BaseActivity {
                             progressBar.hide();
                         }
                         showCustomToast(message, true);
+                        if (status.equalsIgnoreCase("OK")) {
+                            TextView tvOk = findViewById(R.id.tvOkQtyValue);
+                            if (tvOk != null) {
+                                try {
+                                    int curr = Integer.parseInt(tvOk.getText().toString());
+                                    tvOk.setText(String.valueOf(curr + 1));
+                                } catch (Exception ignored) {}
+                            }
+                        } else {
+                            TextView tvNg = findViewById(R.id.tvNgQtyValue);
+                            if (tvNg != null) {
+                                try {
+                                    int curr = Integer.parseInt(tvNg.getText().toString());
+                                    tvNg.setText(String.valueOf(curr + 1));
+                                } catch (Exception ignored) {}
+                            }
+                        }
                         unlockSerialScanner();
                     }
 

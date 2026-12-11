@@ -46,6 +46,8 @@ public class MI_Production extends BaseActivity {
 
     private boolean isScanLocked = false;
     private final android.os.Handler scanDelayHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable scanUnlockRunnable;
+
     private boolean isSerialScanLocked = false;
 
     @Override
@@ -100,7 +102,7 @@ public class MI_Production extends BaseActivity {
 
     private void setupDropdown() {
         if (actvSelectProcess != null) {
-            String[] processes = new String[]{"Input", "Pre-AOI", "CC", "Glue", "OQA"};
+            String[] processes = new String[]{"Input", "Pre-AOI", "AOI", "Test", "CC", "Glue", "OQA"};
             ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
             actvSelectProcess.setAdapter(adapter);
             actvSelectProcess.setText("Input", false);
@@ -165,7 +167,7 @@ public class MI_Production extends BaseActivity {
                             isSerialScanLocked = true;
                             etScanSerial.setEnabled(false);
                             hideKeyboard();
-                            showStatusPopupForSerial(cleanSerial);
+                            processScannedSerial(cleanSerial);
                         }
                     }
                 }
@@ -178,7 +180,7 @@ public class MI_Production extends BaseActivity {
                         isSerialScanLocked = true;
                         etScanSerial.setEnabled(false);
                         hideKeyboard();
-                        showStatusPopupForSerial(serialNo);
+                        processScannedSerial(serialNo);
                     }
                     return true;
                 }
@@ -265,13 +267,14 @@ public class MI_Production extends BaseActivity {
     }
 
     private void processScannedRequisition(String reqNo) {
-        Log.i("MI_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "'");
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Input";
+        Log.i("MI_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "' for process: " + processName);
 
         if (progressBar != null) {
             progressBar.show();
         }
 
-        mi_production_getapi.fetchProductionData(reqNo, new mi_production_getapi.ProductionDataCallback() {
+        mi_production_getapi.fetchProductionData(reqNo, processName, new mi_production_getapi.ProductionDataCallback() {
             @Override
             public void onSuccess(mi_production_getapi.ProductionData data) {
                 if (progressBar != null) {
@@ -301,7 +304,7 @@ public class MI_Production extends BaseActivity {
                 if (tilScanInput != null) {
                     tilScanInput.setError(null);
                 }
-                Toast.makeText(MI_Production.this, errorMessage, Toast.LENGTH_LONG).show();
+                showCustomToast(errorMessage, false);
                 unlockScanner();
             }
         });
@@ -326,31 +329,81 @@ public class MI_Production extends BaseActivity {
         TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);
         TextView tvPartNoValue = headerCardView.findViewById(R.id.tvPartNoValue);
         TextView tvTargetPcbQtyValue = headerCardView.findViewById(R.id.tvTargetPcbQtyValue);
+        TextView tvOkQtyValue = headerCardView.findViewById(R.id.tvOkQtyValue);
+        TextView tvNgQtyValue = headerCardView.findViewById(R.id.tvNgQtyValue);
 
         if (tvReqNoValue != null) tvReqNoValue.setText(data.getReqNo());
         if (tvReqDateValue != null) tvReqDateValue.setText(data.getReqDate());
         if (tvBomCodeValue != null) tvBomCodeValue.setText(data.getBomCode());
         if (tvPartNoValue != null) tvPartNoValue.setText(data.getPartNumber());
         if (tvTargetPcbQtyValue != null) tvTargetPcbQtyValue.setText(data.getTargetPcbQty());
+        if (tvOkQtyValue != null) tvOkQtyValue.setText(data.getOkQty());
+        if (tvNgQtyValue != null) tvNgQtyValue.setText(data.getNgQty());
 
         containerMiItems.addView(headerCardView);
     }
 
-    private void showStatusPopupForSerial(String serialNo) {
-        new CustomOptionPopup(this)
-                .setTitle("Select PCB Status")
-                .addOption(R.drawable.ic_person, "OK")
-                .addOption(R.drawable.ic_person, "NG")
-                .setOnOptionSelectedListener((index, optionItem) -> {
-                    String status = (index == 0) ? "OK" : "NG";
-                    postProductionSerial(serialNo, status);
-                })
-                .show();
+    private void processScannedSerial(String serialNo) {
+        if (currentProductionData == null) {
+            showCustomToast("Please scan a valid Requisition No first.", false);
+            unlockSerialScanner();
+            return;
+        }
+
+        if (serialNo.isEmpty()) {
+            unlockSerialScanner();
+            return;
+        }
+
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Input";
+
+        if (progressBar != null) {
+            progressBar.show();
+        }
+
+        mi_production_postapi.validateSerialForProcess(
+                currentProductionData.getReqNo(),
+                processName,
+                serialNo,
+                new mi_production_postapi.SerialValidationCallback() {
+                    @Override
+                    public void onValidationSuccess(String message) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        if (processName.equalsIgnoreCase("Input")) {
+                            postProductionSerial(serialNo, "OK");
+                        } else {
+                            new CustomOptionPopup(MI_Production.this)
+                                    .setTitle("Select PCB Status")
+                                    .addOption(R.drawable.ic_person, "OK")
+                                    .addOption(R.drawable.ic_person, "NG")
+                                    .setOnOptionSelectedListener((index, optionItem) -> {
+                                        String status = (index == 0) ? "OK" : "NG";
+                                        postProductionSerial(serialNo, status);
+                                    })
+                                    .show();
+                        }
+                    }
+
+                    @Override
+                    public void onValidationFailure(String errorMessage) {
+                        if (progressBar != null) {
+                            progressBar.hide();
+                        }
+                        showCustomToast(errorMessage, false);
+                        if (tilScanSerial != null) {
+                            tilScanSerial.setError(errorMessage);
+                        }
+                        unlockSerialScanner();
+                    }
+                }
+        );
     }
 
     private void postProductionSerial(String serialNo, String status) {
         if (currentProductionData == null) {
-            Toast.makeText(this, "Please scan a valid Requisition No first.", Toast.LENGTH_SHORT).show();
+            showCustomToast("Please scan a valid Requisition No first.", false);
             unlockSerialScanner();
             return;
         }
@@ -383,7 +436,24 @@ public class MI_Production extends BaseActivity {
                         if (progressBar != null) {
                             progressBar.hide();
                         }
-                        Toast.makeText(MI_Production.this, message, Toast.LENGTH_SHORT).show();
+                        showCustomToast(message, true);
+                        if (status.equalsIgnoreCase("OK")) {
+                            TextView tvOk = findViewById(R.id.tvOkQtyValue);
+                            if (tvOk != null) {
+                                try {
+                                    int curr = Integer.parseInt(tvOk.getText().toString());
+                                    tvOk.setText(String.valueOf(curr + 1));
+                                } catch (Exception ignored) {}
+                            }
+                        } else {
+                            TextView tvNg = findViewById(R.id.tvNgQtyValue);
+                            if (tvNg != null) {
+                                try {
+                                    int curr = Integer.parseInt(tvNg.getText().toString());
+                                    tvNg.setText(String.valueOf(curr + 1));
+                                } catch (Exception ignored) {}
+                            }
+                        }
                         unlockSerialScanner();
                     }
 
@@ -392,7 +462,7 @@ public class MI_Production extends BaseActivity {
                         if (progressBar != null) {
                             progressBar.hide();
                         }
-                        Toast.makeText(MI_Production.this, errorMessage, Toast.LENGTH_LONG).show();
+                        showCustomToast(errorMessage, false);
                         Log.e("MI_Production", "❌ [POST SERIAL FAILURE] " + errorMessage);
                         if (tilScanSerial != null) {
                             tilScanSerial.setError(errorMessage);
@@ -424,6 +494,9 @@ public class MI_Production extends BaseActivity {
     }
 
     private void clearInput() {
+        if (scanUnlockRunnable != null) {
+            scanDelayHandler.removeCallbacks(scanUnlockRunnable);
+        }
         isScanLocked = false;
         isSerialScanLocked = false;
         if (etScanInput != null) {
@@ -442,6 +515,9 @@ public class MI_Production extends BaseActivity {
         super.onDestroy();
         if (scanHandler != null && scanRunnable != null) {
             scanHandler.removeCallbacks(scanRunnable);
+        }
+        if (scanDelayHandler != null && scanUnlockRunnable != null) {
+            scanDelayHandler.removeCallbacks(scanUnlockRunnable);
         }
     }
 
