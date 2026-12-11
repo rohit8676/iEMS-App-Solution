@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -79,13 +80,14 @@ public class CustomOptionPopup {
         View view = LayoutInflater.from(context).inflate(R.layout.dialog_custom_option_popup, null);
         dialog.setContentView(view);
 
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            dialog.getWindow().setLayout(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            dialog.getWindow().setGravity(Gravity.CENTER);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.gravity = Gravity.CENTER;
+            params.width = (int) (context.getResources().getDisplayMetrics().widthPixels * 0.85);
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            window.setAttributes(params);
         }
 
         TextView tvTitle = view.findViewById(R.id.tvPopupTitle);
@@ -130,5 +132,14 @@ public class CustomOptionPopup {
         }
 
         dialog.show();
+
+        // Apply width and gravity AFTER dialog.show() so Android's Dialog WindowManager retains true screen center positioning
+        if (window != null) {
+            window.setLayout(
+                    (int) (context.getResources().getDisplayMetrics().widthPixels * 0.85),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            window.setGravity(Gravity.CENTER);
+        }
     }
 }

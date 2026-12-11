@@ -21,6 +21,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.example.mes.api.login.UserSession;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.Calendar;
 
 public abstract class BaseActivity extends AppCompatActivity {
 
@@ -76,9 +79,35 @@ public abstract class BaseActivity extends AppCompatActivity {
         }
     }
 
+    public boolean isAppExpired() {
+        Calendar expiryCalendar = Calendar.getInstance();
+        expiryCalendar.set(2027, Calendar.JANUARY, 11, 0, 0, 0);
+        expiryCalendar.set(Calendar.MILLISECOND, 0);
+        return System.currentTimeMillis() >= expiryCalendar.getTimeInMillis();
+    }
+
+    private boolean checkAppExpiry() {
+        if (isAppExpired()) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Application Expired")
+                    .setMessage("This application expired on January 11, 2027 and is no longer operational. Please contact system administrator.")
+                    .setCancelable(false)
+                    .setPositiveButton("Exit", (dialog, which) -> {
+                        finishAffinity();
+                        System.exit(0);
+                    })
+                    .show();
+            return true;
+        }
+        return false;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (checkAppExpiry()) {
+            return;
+        }
         if (!(this instanceof Login)) {
             if (!UserSession.isLoggedIn(this)) {
                 showCustomToast("Session expired. Please log in again.", false);
