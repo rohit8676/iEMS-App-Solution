@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.Window;
@@ -84,6 +85,7 @@ public class CustomOptionPopup {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
             );
+            dialog.getWindow().setGravity(Gravity.CENTER);
         }
 
         TextView tvTitle = view.findViewById(R.id.tvPopupTitle);

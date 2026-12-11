@@ -13,7 +13,7 @@ public class UserSession {
     private static final String KEY_LOGIN_TIMESTAMP = "KEY_LOGIN_TIMESTAMP";
 
     // 1 hour session duration in milliseconds (1 hour = 60 minutes * 60 seconds * 1000 ms)
-    public static final long SESSION_DURATION_MS = 60 * 60 * 1000L;
+    public static final long SESSION_DURATION_MS = 24 * 60 * 60 * 1000L;
 
     public static void saveUserSession(Context context, String username, String name, String role) {
         SharedPreferences pref = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
