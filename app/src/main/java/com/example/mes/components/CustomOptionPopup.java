@@ -48,6 +48,7 @@ public class CustomOptionPopup {
     private String popupTitle = "Select Option";
     private final List<OptionItem> options = new ArrayList<>();
     private OnOptionSelectedListener listener;
+    private Runnable cancelListener;
 
     public CustomOptionPopup(@NonNull Context context) {
         this.context = context;
@@ -70,6 +71,11 @@ public class CustomOptionPopup {
 
     public CustomOptionPopup setOnOptionSelectedListener(OnOptionSelectedListener listener) {
         this.listener = listener;
+        return this;
+    }
+
+    public CustomOptionPopup setOnCancelListener(Runnable cancelListener) {
+        this.cancelListener = cancelListener;
         return this;
     }
 
@@ -129,6 +135,10 @@ public class CustomOptionPopup {
 
                 container.addView(itemView);
             }
+        }
+
+        if (cancelListener != null) {
+            dialog.setOnCancelListener(d -> cancelListener.run());
         }
 
         dialog.show();

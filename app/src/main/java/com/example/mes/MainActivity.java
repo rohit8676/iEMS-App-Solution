@@ -67,9 +67,9 @@ public class MainActivity extends BaseActivity {
                     return;
                 }
                 new CustomOptionPopup(MainActivity.this)
-                        .setTitle("Select MI Module")
-                        .addOption(R.drawable.ic_person, "1. MI Production")
-                        .addOption(R.drawable.ic_person, "2. MI Rejection")
+                        .setTitle("Select Production Module")
+                        .addOption(R.drawable.ic_person, "1. Production")
+                        .addOption(R.drawable.ic_person, "2. Rejection")
                         .setOnOptionSelectedListener((index, optionItem) -> {
                             if (index == 0) {
                                 startActivity(new Intent(MainActivity.this, MI_Production.class));

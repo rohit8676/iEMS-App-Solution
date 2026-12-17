@@ -26,9 +26,12 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.List;
+
 public class MI_Production extends BaseActivity {
 
     private ImageView btnBack;
+    private TextInputLayout tilSelectProcess;
     private MaterialAutoCompleteTextView actvSelectProcess;
     private TextInputLayout tilScanInput;
     private TextInputEditText etScanInput;
@@ -84,6 +87,7 @@ public class MI_Production extends BaseActivity {
 
     private void initViews() {
         btnBack = findViewById(R.id.btnBack);
+        tilSelectProcess = findViewById(R.id.tilSelectProcess);
         actvSelectProcess = findViewById(R.id.actvSelectProcess);
         tilScanInput = findViewById(R.id.tilScanInput);
         etScanInput = findViewById(R.id.etScanInput);
@@ -96,25 +100,67 @@ public class MI_Production extends BaseActivity {
 
         TextView tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
         TextView tvHeaderSubtitle = findViewById(R.id.tvHeaderSubtitle);
-        if (tvHeaderTitle != null) tvHeaderTitle.setText("MI Production");
-        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("MI Production Entry");
+        if (tvHeaderTitle != null) tvHeaderTitle.setText("Production");
+        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("Production Entry");
     }
 
     private void setupDropdown() {
+        if (tilSelectProcess != null) {
+            tilSelectProcess.setHint("Scan Req No");
+            tilSelectProcess.setEnabled(false);
+        }
         if (actvSelectProcess != null) {
-            String[] processes = new String[]{"Input", "Pre-AOI", "AOI", "Test", "CC", "Glue", "OQA"};
-            ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
-            actvSelectProcess.setAdapter(adapter);
-            actvSelectProcess.setText("Input", false);
+            actvSelectProcess.setAdapter(null);
+            actvSelectProcess.setText("", false);
             actvSelectProcess.setDropDownHeight(dpToPx(160));
 
             actvSelectProcess.setOnItemClickListener((parent, view, position, id) -> {
-                clearInput();
-                if (etScanInput != null) {
-                    etScanInput.requestFocus();
+                if (currentProductionData != null && etScanInput != null) {
+                    processScannedRequisition(currentProductionData.getReqNo());
+                }
+                if (etScanSerial != null) {
+                    etScanSerial.requestFocus();
                 }
                 hideKeyboard();
             });
+        }
+    }
+
+    private void updateDynamicProcesses(List<String> dynamicProcesses) {
+        if (actvSelectProcess == null) {
+            return;
+        }
+        if (dynamicProcesses == null || dynamicProcesses.isEmpty()) {
+            actvSelectProcess.setAdapter(null);
+            actvSelectProcess.setText("", false);
+            if (tilSelectProcess != null) {
+                tilSelectProcess.setHint("No Process");
+                tilSelectProcess.setEnabled(false);
+            }
+            return;
+        }
+
+        if (tilSelectProcess != null) {
+            tilSelectProcess.setHint(getString(R.string.select_process_hint));
+            tilSelectProcess.setEnabled(true);
+        }
+
+        String[] processes = dynamicProcesses.toArray(new String[0]);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
+        actvSelectProcess.setAdapter(adapter);
+
+        String currentText = actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
+        String matchedProcess = null;
+        for (String proc : dynamicProcesses) {
+            if (proc != null && proc.equalsIgnoreCase(currentText)) {
+                matchedProcess = proc;
+                break;
+            }
+        }
+        if (matchedProcess == null) {
+            actvSelectProcess.setText(dynamicProcesses.get(0), false);
+        } else {
+            actvSelectProcess.setText(matchedProcess, false);
         }
     }
 
@@ -267,7 +313,7 @@ public class MI_Production extends BaseActivity {
     }
 
     private void processScannedRequisition(String reqNo) {
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Input";
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
         Log.i("MI_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "' for process: " + processName);
 
         if (progressBar != null) {
@@ -282,14 +328,25 @@ public class MI_Production extends BaseActivity {
                 }
                 currentProductionData = data;
                 Log.i("MI_Production", "🎉 [MI PROD SUCCESS] Loaded requisition: " + reqNo);
+                updateDynamicProcesses(data.getAvailableProcesses());
                 displayProductionHeader(data);
                 if (layoutSerialScanContainer != null) {
                     layoutSerialScanContainer.setVisibility(View.VISIBLE);
                 }
-                if (etScanSerial != null) {
-                    etScanSerial.setEnabled(true);
-                    etScanSerial.setText("");
-                    etScanSerial.requestFocus();
+                if (data.getAvailableProcesses() == null || data.getAvailableProcesses().isEmpty()) {
+                    if (tilScanSerial != null) {
+                        tilScanSerial.setVisibility(View.GONE);
+                    }
+                    showCustomToast("No process defined for part number: " + data.getPartNumber(), false);
+                } else {
+                    if (tilScanSerial != null) {
+                        tilScanSerial.setVisibility(View.VISIBLE);
+                    }
+                    if (etScanSerial != null) {
+                        etScanSerial.setEnabled(true);
+                        etScanSerial.setText("");
+                        etScanSerial.requestFocus();
+                    }
                 }
                 hideKeyboard();
             }
@@ -355,7 +412,12 @@ public class MI_Production extends BaseActivity {
             return;
         }
 
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Input";
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
+        if (processName.isEmpty()) {
+            showCustomToast("No process selected for this part number.", false);
+            unlockSerialScanner();
+            return;
+        }
 
         if (progressBar != null) {
             progressBar.show();
@@ -365,13 +427,23 @@ public class MI_Production extends BaseActivity {
                 currentProductionData.getReqNo(),
                 processName,
                 serialNo,
+                currentProductionData.getAvailableProcesses(),
                 new mi_production_postapi.SerialValidationCallback() {
                     @Override
                     public void onValidationSuccess(String message) {
                         if (progressBar != null) {
                             progressBar.hide();
                         }
-                        if (processName.equalsIgnoreCase("Input")) {
+
+                        List<String> availableProcs = currentProductionData != null ? currentProductionData.getAvailableProcesses() : null;
+                        boolean isFirstStage = false;
+                        if (availableProcs != null && !availableProcs.isEmpty()) {
+                            isFirstStage = processName.equalsIgnoreCase(availableProcs.get(0));
+                        } else {
+                            isFirstStage = processName.equalsIgnoreCase("Input");
+                        }
+
+                        if (isFirstStage) {
                             postProductionSerial(serialNo, "OK");
                         } else {
                             new CustomOptionPopup(MI_Production.this)
@@ -382,6 +454,7 @@ public class MI_Production extends BaseActivity {
                                         String status = (index == 0) ? "OK" : "NG";
                                         postProductionSerial(serialNo, status);
                                     })
+                                    .setOnCancelListener(() -> unlockSerialScanner())
                                     .show();
                         }
                     }
@@ -408,7 +481,7 @@ public class MI_Production extends BaseActivity {
             return;
         }
 
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "Input";
+        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
         String createdBy = UserSession.getUsername(this);
         if (createdBy == null || createdBy.isEmpty()) {
             createdBy = "System";
@@ -485,8 +558,19 @@ public class MI_Production extends BaseActivity {
 
     private void clearProductionCards() {
         currentProductionData = null;
+        if (actvSelectProcess != null) {
+            actvSelectProcess.setAdapter(null);
+            actvSelectProcess.setText("", false);
+        }
+        if (tilSelectProcess != null) {
+            tilSelectProcess.setHint("Scan Req No");
+            tilSelectProcess.setEnabled(false);
+        }
         if (containerMiItems != null) {
             containerMiItems.removeAllViews();
+        }
+        if (tilScanSerial != null) {
+            tilScanSerial.setVisibility(View.VISIBLE);
         }
         if (layoutSerialScanContainer != null) {
             layoutSerialScanContainer.setVisibility(View.GONE);

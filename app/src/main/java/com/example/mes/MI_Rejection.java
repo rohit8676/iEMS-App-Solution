@@ -101,8 +101,8 @@ public class MI_Rejection extends BaseActivity {
 
         TextView tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
         TextView tvHeaderSubtitle = findViewById(R.id.tvHeaderSubtitle);
-        if (tvHeaderTitle != null) tvHeaderTitle.setText("MI Rejection");
-        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("MI Rejection Entry");
+        if (tvHeaderTitle != null) tvHeaderTitle.setText("Rejection");
+        if (tvHeaderSubtitle != null) tvHeaderSubtitle.setText("Rejection Entry");
     }
 
     private void setupDropdown() {

@@ -11,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -42,6 +43,16 @@ public class mi_production_postapi {
             final String serialNumber,
             final SerialValidationCallback callback
     ) {
+        validateSerialForProcess(scannedReqNo, processName, serialNumber, null, callback);
+    }
+
+    public static void validateSerialForProcess(
+            final String scannedReqNo,
+            final String processName,
+            final String serialNumber,
+            final List<String> availableProcesses,
+            final SerialValidationCallback callback
+    ) {
         final String cleanReqNo = sanitizeInput(scannedReqNo);
         final String cleanSerial = sanitizeInput(serialNumber);
         String currentProcess = processName != null ? sanitizeInput(processName) : "Input";
@@ -63,8 +74,21 @@ public class mi_production_postapi {
                     return;
                 }
 
-                // Step 1: Validation for Input process (Must exist in ve_pcb_serialnumber_list or ve_pcb_serialnumber)
-                if (currentProcess.equalsIgnoreCase("Input")) {
+                int currentIdx = -1;
+                if (availableProcesses != null && !availableProcesses.isEmpty()) {
+                    for (int i = 0; i < availableProcesses.size(); i++) {
+                        String p = sanitizeInput(availableProcesses.get(i));
+                        if (p.equalsIgnoreCase(currentProcess)) {
+                            currentIdx = i;
+                            break;
+                        }
+                    }
+                }
+
+                boolean isFirstStage = (currentIdx == 0) || (currentIdx == -1 && currentProcess.equalsIgnoreCase("Input"));
+
+                // Step 1: Validation for first stage (Must exist in ve_pcb_serialnumber_list or ve_pcb_serialnumber)
+                if (isFirstStage) {
                     boolean existsInPcb = false;
                     String matchedDbReqNo = "";
 
@@ -114,20 +138,24 @@ public class mi_production_postapi {
                     }
                 }
 
-                // Step 2: Sequential Validation for subsequent processes (Input -> Pre-AOI -> AOI -> Test -> CC -> Glue -> OQA)
+                // Step 2: Sequential Validation using part's dynamic process order (fallback to default order)
                 String prevProcess = null;
-                if (currentProcess.equalsIgnoreCase("Pre-AOI")) {
-                    prevProcess = "Input";
-                } else if (currentProcess.equalsIgnoreCase("AOI")) {
-                    prevProcess = "Pre-AOI";
-                } else if (currentProcess.equalsIgnoreCase("Test")) {
-                    prevProcess = "AOI";
-                } else if (currentProcess.equalsIgnoreCase("CC")) {
-                    prevProcess = "Test";
-                } else if (currentProcess.equalsIgnoreCase("Glue")) {
-                    prevProcess = "CC";
-                } else if (currentProcess.equalsIgnoreCase("OQA")) {
-                    prevProcess = "Glue";
+                if (currentIdx > 0) {
+                    prevProcess = sanitizeInput(availableProcesses.get(currentIdx - 1));
+                } else if (availableProcesses == null || availableProcesses.isEmpty()) {
+                    if (currentProcess.equalsIgnoreCase("Pre-AOI")) {
+                        prevProcess = "Input";
+                    } else if (currentProcess.equalsIgnoreCase("AOI")) {
+                        prevProcess = "Pre-AOI";
+                    } else if (currentProcess.equalsIgnoreCase("Test")) {
+                        prevProcess = "AOI";
+                    } else if (currentProcess.equalsIgnoreCase("CC")) {
+                        prevProcess = "Test";
+                    } else if (currentProcess.equalsIgnoreCase("Glue")) {
+                        prevProcess = "CC";
+                    } else if (currentProcess.equalsIgnoreCase("OQA")) {
+                        prevProcess = "Glue";
+                    }
                 }
 
                 if (prevProcess != null) {
