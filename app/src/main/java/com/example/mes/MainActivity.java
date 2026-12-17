@@ -17,7 +17,6 @@ public class MainActivity extends BaseActivity {
 
     private TextView tvHeaderTitle;
     private ImageView ivHeaderProfile;
-    private CustomDataCard cardSmtProduction;
     private CustomDataCard cardMiProduction;
     private CustomDataCard cardRmRack;
     private CustomDataCard cardIqcInspection;
@@ -35,7 +34,6 @@ public class MainActivity extends BaseActivity {
     private void initViews() {
         tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
         ivHeaderProfile = findViewById(R.id.ivHeaderProfile);
-        cardSmtProduction = findViewById(R.id.cardSmtProduction);
         cardMiProduction = findViewById(R.id.cardMiProduction);
         cardRmRack = findViewById(R.id.cardRmRack);
         cardIqcInspection = findViewById(R.id.cardIqcInspection);
@@ -45,8 +43,7 @@ public class MainActivity extends BaseActivity {
             tvHeaderTitle.setText(R.string.dashboard_title);
         }
 
-        // Show all module cards
-        if (cardSmtProduction != null) cardSmtProduction.setVisibility(View.VISIBLE);
+        // Show module cards
         if (cardMiProduction != null) cardMiProduction.setVisibility(View.VISIBLE);
         if (cardRmRack != null) cardRmRack.setVisibility(View.VISIBLE);
         if (cardIqcInspection != null) cardIqcInspection.setVisibility(View.VISIBLE);
@@ -56,33 +53,6 @@ public class MainActivity extends BaseActivity {
     private void setupListeners() {
         if (ivHeaderProfile != null) {
             ivHeaderProfile.setOnClickListener(v -> showUserProfileDialog());
-        }
-
-        // SMT Module click opens selection popup with SMT Production & SMT Rejection sub-modules
-        if (cardSmtProduction != null) {
-            cardSmtProduction.setOnClickListener(v -> {
-                String userRole = UserSession.getUserRole(this);
-                if (!role.hasAccess(userRole, "smt")) {
-                    new MaterialAlertDialogBuilder(this)
-                            .setTitle("Access Denied")
-                            .setMessage("You do not have permission to access SMT.")
-                            .setPositiveButton("OK", null)
-                            .show();
-                    return;
-                }
-                new CustomOptionPopup(MainActivity.this)
-                        .setTitle("Select SMT Module")
-                        .addOption(R.drawable.ic_person, "1. SMT Production")
-                        .addOption(R.drawable.ic_person, "2. SMT Rejection")
-                        .setOnOptionSelectedListener((index, optionItem) -> {
-                            if (index == 0) {
-                                startActivity(new Intent(MainActivity.this, SMT_Production.class));
-                            } else {
-                                startActivity(new Intent(MainActivity.this, SMT_Rejection.class));
-                            }
-                        })
-                        .show();
-            });
         }
 
         if (cardMiProduction != null) {
@@ -161,22 +131,25 @@ public class MainActivity extends BaseActivity {
     }
 
     private void showUserProfileDialog() {
-        String name = UserSession.getUserName(this);
         String username = UserSession.getUsername(this);
+        String name = UserSession.getUserName(this);
         String role = UserSession.getUserRole(this);
+
+        String profileMessage = "Name: " + name + "\n" +
+                "Username: " + username + "\n" +
+                "Role: " + role;
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle("User Profile")
-                .setMessage("Name: " + name + "\nUsername: " + username + "\nRole: " + role)
-                .setPositiveButton("Logout", (dialog, which) -> performLogout())
-                .setNegativeButton("Cancel", null)
+                .setMessage(profileMessage)
+                .setPositiveButton("OK", null)
+                .setNegativeButton("Logout", (dialog, which) -> performLogout())
                 .show();
     }
 
     private void performLogout() {
         UserSession.clearSession(this);
         Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show();
-
         Intent intent = new Intent(MainActivity.this, Login.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);

@@ -23,12 +23,17 @@ import androidx.core.view.WindowInsetsCompat;
 import com.example.mes.api.login.UserSession;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-import java.util.Calendar;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 public abstract class BaseActivity extends AppCompatActivity {
 
     private OrientationEventListener orientationEventListener;
     private int currentOrientationState = -1; // 0 for normal portrait, 180 for reverse portrait
+
+    // Hardcoded Application Expiry Date (11 January 2027)
+    public static final String HARDCODED_EXPIRY_DATE = "11-01-2027";
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -80,17 +85,23 @@ public abstract class BaseActivity extends AppCompatActivity {
     }
 
     public boolean isAppExpired() {
-        Calendar expiryCalendar = Calendar.getInstance();
-        expiryCalendar.set(2027, Calendar.JANUARY, 11, 0, 0, 0);
-        expiryCalendar.set(Calendar.MILLISECOND, 0);
-        return System.currentTimeMillis() >= expiryCalendar.getTimeInMillis();
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("dd-MM-yyyy", Locale.US);
+            Date expiryDate = sdf.parse(HARDCODED_EXPIRY_DATE);
+            Date currentDate = new Date(System.currentTimeMillis());
+
+            if (expiryDate != null && (currentDate.after(expiryDate) || currentDate.equals(expiryDate))) {
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     private boolean checkAppExpiry() {
         if (isAppExpired()) {
             new MaterialAlertDialogBuilder(this)
                     .setTitle("Application Expired")
-                    .setMessage("This application expired on January 11, 2027 and is no longer operational. Please contact system administrator.")
+                    .setMessage("This application expired on " + HARDCODED_EXPIRY_DATE + " and is no longer operational. Please contact system administrator.")
                     .setCancelable(false)
                     .setPositiveButton("Exit", (dialog, which) -> {
                         finishAffinity();

@@ -68,39 +68,34 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/cardHeader">
 
-            <!-- Row 1: SMT Production & MI Production -->
-            <com.example.mes.components.CustomDataCard
-                android:id="@+id/cardSmtProduction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                app:cardBackgroundColor="@color/smt_card_bg"
-                app:cardTitle="@string/smt_production"
-                app:cardTitleTextColor="@color/smt_text_title"
-                app:cardValue="@string/smt_production_desc"
-                app:cardValueTextColor="@color/smt_text_value"
-                app:strokeColor="@color/smt_card_stroke"
-                app:layout_constraintEnd_toStartOf="@id/cardMiProduction"
-                app:layout_constraintHorizontal_weight="1"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-
+            <!-- Row 1: MI Production -->
             <com.example.mes.components.CustomDataCard
                 android:id="@+id/cardMiProduction"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_marginStart="6dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
                 app:cardBackgroundColor="@color/mi_card_bg"
                 app:cardTitle="@string/mi_production"
                 app:cardTitleTextColor="@color/mi_text_title"
                 app:cardValue="@string/mi_production_desc"
                 app:cardValueTextColor="@color/mi_text_value"
                 app:strokeColor="@color/mi_card_stroke"
-                app:layout_constraintBottom_toBottomOf="@id/cardSmtProduction"
+                app:layout_constraintEnd_toStartOf="@id/spaceRow1"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <Space
+                android:id="@+id/spaceRow1"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="6dp"
+                android:visibility="visible"
+                app:layout_constraintBottom_toBottomOf="@id/cardMiProduction"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_weight="1"
-                app:layout_constraintStart_toEndOf="@id/cardSmtProduction"
-                app:layout_constraintTop_toTopOf="@id/cardSmtProduction" />
+                app:layout_constraintStart_toEndOf="@id/cardMiProduction"
+                app:layout_constraintTop_toTopOf="@id/cardMiProduction" />
 
             <!-- Row 2: RM Rack Mapping & IQC Inspection -->
             <com.example.mes.components.CustomDataCard
@@ -118,7 +113,7 @@
                 app:layout_constraintEnd_toStartOf="@id/cardIqcInspection"
                 app:layout_constraintHorizontal_weight="1"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/cardSmtProduction" />
+                app:layout_constraintTop_toBottomOf="@id/cardMiProduction" />
 
             <com.example.mes.components.CustomDataCard
                 android:id="@+id/cardIqcInspection"

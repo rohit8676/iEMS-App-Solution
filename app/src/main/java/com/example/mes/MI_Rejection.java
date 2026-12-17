@@ -267,7 +267,7 @@ public class MI_Rejection extends BaseActivity {
         containerMiItems.removeAllViews();
 
         // 1. Add Requisition Summary Header Card
-        View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_smt_production_card, containerMiItems, false);
+        View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_summary_card, containerMiItems, false);
         TextView tvReqNoValue = headerCardView.findViewById(R.id.tvReqNoValue);
         TextView tvReqDateValue = headerCardView.findViewById(R.id.tvReqDateValue);
         TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);
@@ -283,7 +283,7 @@ public class MI_Rejection extends BaseActivity {
         containerMiItems.addView(headerCardView);
 
         // 2. Add 'Scan PCB Serial Number' Input Card between Requisition Details and Component Cards
-        View pcbScanView = LayoutInflater.from(this).inflate(R.layout.item_smt_pcb_scan, containerMiItems, false);
+        View pcbScanView = LayoutInflater.from(this).inflate(R.layout.item_pcb_scan, containerMiItems, false);
         tilScanSerial = pcbScanView.findViewById(R.id.tilScanSerial);
         etScanSerial = pcbScanView.findViewById(R.id.etScanSerial);
 
@@ -337,10 +337,10 @@ public class MI_Rejection extends BaseActivity {
 
         // 3. Add Component Rejection Items with individual Save buttons
         for (mi_getapi.MiItem item : data.getItems()) {
-            View cardView = LayoutInflater.from(this).inflate(R.layout.item_smt_card, containerMiItems, false);
+            View cardView = LayoutInflater.from(this).inflate(R.layout.item_mi_card, containerMiItems, false);
             cardView.setTag(item);
 
-            MaterialCardView cardMiItem = cardView.findViewById(R.id.cardSmtItem);
+            MaterialCardView cardMiItem = cardView.findViewById(R.id.cardMiItem);
             TextView tvSelectionBadge = cardView.findViewById(R.id.tvSelectionBadge);
             TextView tvItemDetails = cardView.findViewById(R.id.tvItemDetails);
             View layoutNonSerializedAction = cardView.findViewById(R.id.layoutNonSerializedAction);
@@ -442,7 +442,7 @@ public class MI_Rejection extends BaseActivity {
                                 mi_getapi.MiItem otherItem = (mi_getapi.MiItem) otherTag;
                                 if (otherItem != item) {
                                     otherItem.setSelected(false);
-                                    MaterialCardView otherCardView = otherCard.findViewById(R.id.cardSmtItem);
+                                    MaterialCardView otherCardView = otherCard.findViewById(R.id.cardMiItem);
                                     if (otherCardView != null) {
                                         otherCardView.setStrokeColor(ContextCompat.getColor(MI_Rejection.this, R.color.smt_card_stroke));
                                         otherCardView.setStrokeWidth(dpToPx(1));

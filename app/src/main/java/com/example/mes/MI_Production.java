@@ -323,7 +323,7 @@ public class MI_Production extends BaseActivity {
         if (containerMiItems == null) return;
         containerMiItems.removeAllViews();
 
-        View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_smt_production_card, containerMiItems, false);
+        View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_summary_card, containerMiItems, false);
         TextView tvReqNoValue = headerCardView.findViewById(R.id.tvReqNoValue);
         TextView tvReqDateValue = headerCardView.findViewById(R.id.tvReqDateValue);
         TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);

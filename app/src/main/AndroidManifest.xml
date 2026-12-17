@@ -36,11 +36,6 @@
             android:screenOrientation="fullSensor"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity
-            android:name=".SMT_Rejection"
-            android:exported="false"
-            android:screenOrientation="fullSensor"
-            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-        <activity
             android:name=".MI_Rejection"
             android:exported="false"
             android:screenOrientation="fullSensor"
@@ -55,10 +50,6 @@
             android:exported="false"
             android:screenOrientation="fullSensor"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-        <activity
-            android:name=".SMT_Production"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MI_Production"
             android:exported="false"
