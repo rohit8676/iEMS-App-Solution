@@ -1,12 +1,17 @@
 package com.example.mes;
 
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -14,18 +19,17 @@ import android.widget.ArrayAdapter;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.example.mes.api.login.UserSession;
 import com.example.mes.api.mi.mi_production_getapi;
 import com.example.mes.api.mi.mi_production_postapi;
-import com.example.mes.components.CustomOptionPopup;
 import com.example.mes.components.RoundedProgressBar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class MI_Production extends BaseActivity {
@@ -40,9 +44,14 @@ public class MI_Production extends BaseActivity {
     private TextInputLayout tilScanSerial;
     private TextInputEditText etScanSerial;
     private MaterialButton btnClear;
+    private View layoutLoadingOverlay;
     private RoundedProgressBar progressBar;
+    private TextView tvLoadingMessage;
 
     private mi_production_getapi.ProductionData currentProductionData = null;
+    private List<mi_production_getapi.ProcessInfo> currentProcessInfos = new ArrayList<>();
+    private String selectedProcessName = "";
+    private String selectedStage = "";
 
     private final android.os.Handler scanHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable scanRunnable;
@@ -96,7 +105,9 @@ public class MI_Production extends BaseActivity {
         tilScanSerial = findViewById(R.id.tilScanSerial);
         etScanSerial = findViewById(R.id.etScanSerial);
         btnClear = findViewById(R.id.btnClear);
+        layoutLoadingOverlay = findViewById(R.id.layoutLoadingOverlay);
         progressBar = findViewById(R.id.progressBar);
+        tvLoadingMessage = findViewById(R.id.tvLoadingMessage);
 
         TextView tvHeaderTitle = findViewById(R.id.tvHeaderTitle);
         TextView tvHeaderSubtitle = findViewById(R.id.tvHeaderSubtitle);
@@ -115,6 +126,11 @@ public class MI_Production extends BaseActivity {
             actvSelectProcess.setDropDownHeight(dpToPx(160));
 
             actvSelectProcess.setOnItemClickListener((parent, view, position, id) -> {
+                if (position >= 0 && position < currentProcessInfos.size()) {
+                    mi_production_getapi.ProcessInfo selectedInfo = currentProcessInfos.get(position);
+                    selectedProcessName = selectedInfo.getProcessName();
+                    selectedStage = selectedInfo.getStage();
+                }
                 if (currentProductionData != null && etScanInput != null) {
                     processScannedRequisition(currentProductionData.getReqNo());
                 }
@@ -126,11 +142,14 @@ public class MI_Production extends BaseActivity {
         }
     }
 
-    private void updateDynamicProcesses(List<String> dynamicProcesses) {
+    private void updateDynamicProcesses(List<mi_production_getapi.ProcessInfo> processInfos) {
         if (actvSelectProcess == null) {
             return;
         }
-        if (dynamicProcesses == null || dynamicProcesses.isEmpty()) {
+        currentProcessInfos = processInfos != null ? new ArrayList<>(processInfos) : new ArrayList<>();
+        if (currentProcessInfos.isEmpty()) {
+            selectedProcessName = "";
+            selectedStage = "";
             actvSelectProcess.setAdapter(null);
             actvSelectProcess.setText("", false);
             if (tilSelectProcess != null) {
@@ -145,23 +164,27 @@ public class MI_Production extends BaseActivity {
             tilSelectProcess.setEnabled(true);
         }
 
-        String[] processes = dynamicProcesses.toArray(new String[0]);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, processes);
+        String[] displayLabels = new String[currentProcessInfos.size()];
+        for (int i = 0; i < currentProcessInfos.size(); i++) {
+            displayLabels[i] = currentProcessInfos.get(i).getDisplayLabel();
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, displayLabels);
         actvSelectProcess.setAdapter(adapter);
 
-        String currentText = actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
-        String matchedProcess = null;
-        for (String proc : dynamicProcesses) {
-            if (proc != null && proc.equalsIgnoreCase(currentText)) {
-                matchedProcess = proc;
+        mi_production_getapi.ProcessInfo matchedInfo = null;
+        for (mi_production_getapi.ProcessInfo info : currentProcessInfos) {
+            if (info.getProcessName().equalsIgnoreCase(selectedProcessName)
+                    && (selectedStage.isEmpty() || info.getStage().equalsIgnoreCase(selectedStage))) {
+                matchedInfo = info;
                 break;
             }
         }
-        if (matchedProcess == null) {
-            actvSelectProcess.setText(dynamicProcesses.get(0), false);
-        } else {
-            actvSelectProcess.setText(matchedProcess, false);
+        if (matchedInfo == null) {
+            matchedInfo = currentProcessInfos.get(0);
         }
+        selectedProcessName = matchedInfo.getProcessName();
+        selectedStage = matchedInfo.getStage();
+        actvSelectProcess.setText(matchedInfo.getDisplayLabel(), false);
     }
 
     private void setupAutoFocus() {
@@ -313,27 +336,23 @@ public class MI_Production extends BaseActivity {
     }
 
     private void processScannedRequisition(String reqNo) {
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
+        String processName = selectedProcessName != null ? selectedProcessName.trim() : "";
         Log.i("MI_Production", "📲 [REQUISITION SCANNED] Processing req_no: '" + reqNo + "' for process: " + processName);
 
-        if (progressBar != null) {
-            progressBar.show();
-        }
+        showLoading("Fetching requisition...");
 
         mi_production_getapi.fetchProductionData(reqNo, processName, new mi_production_getapi.ProductionDataCallback() {
             @Override
             public void onSuccess(mi_production_getapi.ProductionData data) {
-                if (progressBar != null) {
-                    progressBar.hide();
-                }
+                hideLoading();
                 currentProductionData = data;
                 Log.i("MI_Production", "🎉 [MI PROD SUCCESS] Loaded requisition: " + reqNo);
-                updateDynamicProcesses(data.getAvailableProcesses());
+                updateDynamicProcesses(data.getProcessInfos());
                 displayProductionHeader(data);
                 if (layoutSerialScanContainer != null) {
                     layoutSerialScanContainer.setVisibility(View.VISIBLE);
                 }
-                if (data.getAvailableProcesses() == null || data.getAvailableProcesses().isEmpty()) {
+                if (data.getProcessInfos() == null || data.getProcessInfos().isEmpty()) {
                     if (tilScanSerial != null) {
                         tilScanSerial.setVisibility(View.GONE);
                     }
@@ -353,9 +372,7 @@ public class MI_Production extends BaseActivity {
 
             @Override
             public void onFailure(String errorMessage) {
-                if (progressBar != null) {
-                    progressBar.hide();
-                }
+                hideLoading();
                 Log.e("MI_Production", "❌ [MI PROD FAILURE] " + errorMessage);
                 clearProductionCards();
                 if (tilScanInput != null) {
@@ -381,21 +398,32 @@ public class MI_Production extends BaseActivity {
         containerMiItems.removeAllViews();
 
         View headerCardView = LayoutInflater.from(this).inflate(R.layout.item_summary_card, containerMiItems, false);
+        TextView tvStageValue = headerCardView.findViewById(R.id.tvStageValue);
         TextView tvReqNoValue = headerCardView.findViewById(R.id.tvReqNoValue);
         TextView tvReqDateValue = headerCardView.findViewById(R.id.tvReqDateValue);
         TextView tvBomCodeValue = headerCardView.findViewById(R.id.tvBomCodeValue);
         TextView tvPartNoValue = headerCardView.findViewById(R.id.tvPartNoValue);
         TextView tvTargetPcbQtyValue = headerCardView.findViewById(R.id.tvTargetPcbQtyValue);
         TextView tvOkQtyValue = headerCardView.findViewById(R.id.tvOkQtyValue);
-        TextView tvNgQtyValue = headerCardView.findViewById(R.id.tvNgQtyValue);
+        TextView tvReworkQtyValue = headerCardView.findViewById(R.id.tvReworkQtyValue);
+        TextView tvRejectQtyValue = headerCardView.findViewById(R.id.tvRejectQtyValue);
 
+        if (tvStageValue != null) {
+            if (selectedStage != null && !selectedStage.isEmpty()) {
+                tvStageValue.setText("Stage: " + selectedStage);
+                tvStageValue.setVisibility(View.VISIBLE);
+            } else {
+                tvStageValue.setVisibility(View.GONE);
+            }
+        }
         if (tvReqNoValue != null) tvReqNoValue.setText(data.getReqNo());
         if (tvReqDateValue != null) tvReqDateValue.setText(data.getReqDate());
         if (tvBomCodeValue != null) tvBomCodeValue.setText(data.getBomCode());
         if (tvPartNoValue != null) tvPartNoValue.setText(data.getPartNumber());
         if (tvTargetPcbQtyValue != null) tvTargetPcbQtyValue.setText(data.getTargetPcbQty());
         if (tvOkQtyValue != null) tvOkQtyValue.setText(data.getOkQty());
-        if (tvNgQtyValue != null) tvNgQtyValue.setText(data.getNgQty());
+        if (tvReworkQtyValue != null) tvReworkQtyValue.setText(data.getReworkQty());
+        if (tvRejectQtyValue != null) tvRejectQtyValue.setText(data.getRejectQty());
 
         containerMiItems.addView(headerCardView);
     }
@@ -412,58 +440,31 @@ public class MI_Production extends BaseActivity {
             return;
         }
 
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
+        String processName = selectedProcessName != null ? selectedProcessName.trim() : "";
         if (processName.isEmpty()) {
             showCustomToast("No process selected for this part number.", false);
             unlockSerialScanner();
             return;
         }
 
-        if (progressBar != null) {
-            progressBar.show();
-        }
+        showLoading("Validating serial...");
 
         mi_production_postapi.validateSerialForProcess(
                 currentProductionData.getReqNo(),
+                currentProductionData.getPartNumber(),
                 processName,
                 serialNo,
                 currentProductionData.getAvailableProcesses(),
                 new mi_production_postapi.SerialValidationCallback() {
                     @Override
                     public void onValidationSuccess(String message) {
-                        if (progressBar != null) {
-                            progressBar.hide();
-                        }
-
-                        List<String> availableProcs = currentProductionData != null ? currentProductionData.getAvailableProcesses() : null;
-                        boolean isFirstStage = false;
-                        if (availableProcs != null && !availableProcs.isEmpty()) {
-                            isFirstStage = processName.equalsIgnoreCase(availableProcs.get(0));
-                        } else {
-                            isFirstStage = processName.equalsIgnoreCase("Input");
-                        }
-
-                        if (isFirstStage) {
-                            postProductionSerial(serialNo, "OK");
-                        } else {
-                            new CustomOptionPopup(MI_Production.this)
-                                    .setTitle("Select PCB Status")
-                                    .addOption(R.drawable.ic_person, "OK")
-                                    .addOption(R.drawable.ic_person, "NG")
-                                    .setOnOptionSelectedListener((index, optionItem) -> {
-                                        String status = (index == 0) ? "OK" : "NG";
-                                        postProductionSerial(serialNo, status);
-                                    })
-                                    .setOnCancelListener(() -> unlockSerialScanner())
-                                    .show();
-                        }
+                        hideLoading();
+                        showStatusSelectionPopup(serialNo);
                     }
 
                     @Override
                     public void onValidationFailure(String errorMessage) {
-                        if (progressBar != null) {
-                            progressBar.hide();
-                        }
+                        hideLoading();
                         showCustomToast(errorMessage, false);
                         if (tilScanSerial != null) {
                             tilScanSerial.setError(errorMessage);
@@ -474,24 +475,129 @@ public class MI_Production extends BaseActivity {
         );
     }
 
-    private void postProductionSerial(String serialNo, String status) {
+    private void showStatusSelectionPopup(final String serialNo) {
+        Dialog dialog = new Dialog(MI_Production.this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        View view = LayoutInflater.from(MI_Production.this).inflate(R.layout.dialog_production_status_popup, null);
+        dialog.setContentView(view);
+
+        TextView tvPopupSerial = view.findViewById(R.id.tvPopupSerial);
+        View optionOk = view.findViewById(R.id.optionOk);
+        View optionRework = view.findViewById(R.id.optionRework);
+        View optionReject = view.findViewById(R.id.optionReject);
+        View layoutRejectInput = view.findViewById(R.id.layoutRejectInput);
+        TextInputLayout tilRejectReason = view.findViewById(R.id.tilRejectReason);
+        TextInputEditText etRejectReason = view.findViewById(R.id.etRejectReason);
+        MaterialButton btnCancelReject = view.findViewById(R.id.btnCancelReject);
+        MaterialButton btnSubmitReject = view.findViewById(R.id.btnSubmitReject);
+
+        if (tvPopupSerial != null) {
+            tvPopupSerial.setText("Serial: " + serialNo);
+        }
+
+        if (optionOk != null) {
+            optionOk.setOnClickListener(v -> {
+                dialog.dismiss();
+                postProductionSerial(serialNo, "OK", "");
+            });
+        }
+
+        if (optionRework != null) {
+            optionRework.setOnClickListener(v -> {
+                dialog.dismiss();
+                postProductionSerial(serialNo, "Rework", "");
+            });
+        }
+
+        if (optionReject != null) {
+            optionReject.setOnClickListener(v -> {
+                if (layoutRejectInput != null) {
+                    layoutRejectInput.setVisibility(View.VISIBLE);
+                }
+                if (etRejectReason != null) {
+                    etRejectReason.requestFocus();
+                    InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(etRejectReason, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                }
+            });
+        }
+
+        if (etRejectReason != null) {
+            etRejectReason.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (tilRejectReason != null) {
+                        tilRejectReason.setError(null);
+                    }
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {}
+            });
+        }
+
+        if (btnCancelReject != null) {
+            btnCancelReject.setOnClickListener(v -> {
+                dialog.dismiss();
+                unlockSerialScanner();
+            });
+        }
+
+        if (btnSubmitReject != null) {
+            btnSubmitReject.setOnClickListener(v -> {
+                String reason = etRejectReason != null && etRejectReason.getText() != null
+                        ? etRejectReason.getText().toString().trim() : "";
+                if (reason.isEmpty()) {
+                    if (tilRejectReason != null) {
+                        tilRejectReason.setError("Please enter reject reason");
+                    }
+                    if (etRejectReason != null) {
+                        etRejectReason.requestFocus();
+                    }
+                    return;
+                }
+                dialog.dismiss();
+                postProductionSerial(serialNo, "Reject", reason);
+            });
+        }
+
+        dialog.setOnCancelListener(d -> unlockSerialScanner());
+        dialog.show();
+
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(
+                    (int) (getResources().getDisplayMetrics().widthPixels * 0.88),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            window.setGravity(Gravity.CENTER);
+        }
+    }
+
+    private void postProductionSerial(String serialNo, String status, String remark) {
         if (currentProductionData == null) {
             showCustomToast("Please scan a valid Requisition No first.", false);
             unlockSerialScanner();
             return;
         }
 
-        String processName = actvSelectProcess != null && actvSelectProcess.getText() != null ? actvSelectProcess.getText().toString().trim() : "";
+        String processName = selectedProcessName != null ? selectedProcessName.trim() : "";
+        String stageName = selectedStage != null ? selectedStage.trim() : "";
         String createdBy = UserSession.getUsername(this);
         if (createdBy == null || createdBy.isEmpty()) {
             createdBy = "System";
         }
 
-        Log.i("MI_Production", "🚀 [POSTING MI PROD SERIAL] Saving serial: " + serialNo + " (" + status + ") for req_no: " + currentProductionData.getReqNo());
+        Log.i("MI_Production", "🚀 [POSTING PROD SERIAL] Saving serial: " + serialNo + " (" + status + ") for req_no: " + currentProductionData.getReqNo() + ", process: " + processName + ", stage: " + stageName);
 
-        if (progressBar != null) {
-            progressBar.show();
-        }
+        showLoading("Saving serial...");
 
         mi_production_postapi.postMiProductionData(
                 currentProductionData.getReqNo(),
@@ -500,15 +606,15 @@ public class MI_Production extends BaseActivity {
                 currentProductionData.getPartNumber(),
                 currentProductionData.getTargetPcbQty(),
                 processName,
+                stageName,
                 createdBy,
                 serialNo,
                 status,
+                remark,
                 new mi_production_postapi.PostCallback() {
                     @Override
                     public void onSuccess(String message) {
-                        if (progressBar != null) {
-                            progressBar.hide();
-                        }
+                        hideLoading();
                         showCustomToast(message, true);
                         if (status.equalsIgnoreCase("OK")) {
                             TextView tvOk = findViewById(R.id.tvOkQtyValue);
@@ -518,23 +624,30 @@ public class MI_Production extends BaseActivity {
                                     tvOk.setText(String.valueOf(curr + 1));
                                 } catch (Exception ignored) {}
                             }
-                        } else {
-                            TextView tvNg = findViewById(R.id.tvNgQtyValue);
-                            if (tvNg != null) {
+                        } else if (status.equalsIgnoreCase("Rework")) {
+                            TextView tvRework = findViewById(R.id.tvReworkQtyValue);
+                            if (tvRework != null) {
                                 try {
-                                    int curr = Integer.parseInt(tvNg.getText().toString());
-                                    tvNg.setText(String.valueOf(curr + 1));
+                                    int curr = Integer.parseInt(tvRework.getText().toString());
+                                    tvRework.setText(String.valueOf(curr + 1));
+                                } catch (Exception ignored) {}
+                            }
+                        } else if (status.equalsIgnoreCase("Reject") || status.equalsIgnoreCase("NG")) {
+                            TextView tvReject = findViewById(R.id.tvRejectQtyValue);
+                            if (tvReject != null) {
+                                try {
+                                    int curr = Integer.parseInt(tvReject.getText().toString());
+                                    tvReject.setText(String.valueOf(curr + 1));
                                 } catch (Exception ignored) {}
                             }
                         }
+                        refreshQtyCounts(currentProductionData.getReqNo(), processName);
                         unlockSerialScanner();
                     }
 
                     @Override
                     public void onFailure(String errorMessage) {
-                        if (progressBar != null) {
-                            progressBar.hide();
-                        }
+                        hideLoading();
                         showCustomToast(errorMessage, false);
                         Log.e("MI_Production", "❌ [POST SERIAL FAILURE] " + errorMessage);
                         if (tilScanSerial != null) {
@@ -544,6 +657,52 @@ public class MI_Production extends BaseActivity {
                     }
                 }
         );
+    }
+
+    private void refreshQtyCounts(final String reqNo, final String processName) {
+        mi_production_getapi.fetchProductionData(reqNo, processName, new mi_production_getapi.ProductionDataCallback() {
+            @Override
+            public void onSuccess(mi_production_getapi.ProductionData data) {
+                if (currentProductionData == null
+                        || !currentProductionData.getReqNo().equalsIgnoreCase(reqNo)
+                        || !selectedProcessName.equalsIgnoreCase(processName)) {
+                    return;
+                }
+                TextView tvOk = findViewById(R.id.tvOkQtyValue);
+                TextView tvRework = findViewById(R.id.tvReworkQtyValue);
+                TextView tvReject = findViewById(R.id.tvRejectQtyValue);
+                if (tvOk != null) tvOk.setText(data.getOkQty());
+                if (tvRework != null) tvRework.setText(data.getReworkQty());
+                if (tvReject != null) tvReject.setText(data.getRejectQty());
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                // Keep existing UI counts if background sync fails
+            }
+        });
+    }
+
+    private void showLoading(String message) {
+        if (tvLoadingMessage != null) {
+            tvLoadingMessage.setText(message != null && !message.isEmpty() ? message : "Loading...");
+        }
+        if (progressBar != null) {
+            progressBar.show();
+        }
+        if (layoutLoadingOverlay != null) {
+            layoutLoadingOverlay.setVisibility(View.VISIBLE);
+            layoutLoadingOverlay.bringToFront();
+        }
+    }
+
+    private void hideLoading() {
+        if (progressBar != null) {
+            progressBar.hide();
+        }
+        if (layoutLoadingOverlay != null) {
+            layoutLoadingOverlay.setVisibility(View.GONE);
+        }
     }
 
     private void unlockSerialScanner() {
@@ -558,6 +717,9 @@ public class MI_Production extends BaseActivity {
 
     private void clearProductionCards() {
         currentProductionData = null;
+        currentProcessInfos = new ArrayList<>();
+        selectedProcessName = "";
+        selectedStage = "";
         if (actvSelectProcess != null) {
             actvSelectProcess.setAdapter(null);
             actvSelectProcess.setText("", false);
@@ -583,6 +745,7 @@ public class MI_Production extends BaseActivity {
         }
         isScanLocked = false;
         isSerialScanLocked = false;
+        hideLoading();
         if (etScanInput != null) {
             etScanInput.setEnabled(true);
         }

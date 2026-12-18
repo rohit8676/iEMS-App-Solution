@@ -24,6 +24,26 @@ public class mi_production_getapi {
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    public static class ProcessInfo {
+        private final String processName;
+        private final String stage;
+
+        public ProcessInfo(String processName, String stage) {
+            this.processName = sanitizeInput(processName);
+            this.stage = sanitizeInput(stage);
+        }
+
+        public String getProcessName() { return processName; }
+        public String getStage() { return stage; }
+
+        public String getDisplayLabel() {
+            if (!stage.isEmpty()) {
+                return processName + " (" + stage + ")";
+            }
+            return processName;
+        }
+    }
+
     public static class ProductionData {
         private final String reqNo;
         private final String reqDate;
@@ -31,18 +51,27 @@ public class mi_production_getapi {
         private final String partNumber;
         private final String targetPcbQty;
         private final String okQty;
-        private final String ngQty;
+        private final String reworkQty;
+        private final String rejectQty;
+        private final List<ProcessInfo> processInfos;
         private final List<String> availableProcesses;
 
-        public ProductionData(String reqNo, String reqDate, String bomCode, String partNumber, String targetPcbQty, String okQty, String ngQty, List<String> availableProcesses) {
+        public ProductionData(String reqNo, String reqDate, String bomCode, String partNumber, String targetPcbQty, String okQty, String reworkQty, String rejectQty, List<ProcessInfo> processInfos) {
             this.reqNo = reqNo != null ? reqNo.trim() : "";
             this.reqDate = reqDate != null ? reqDate.trim() : "N/A";
             this.bomCode = bomCode != null ? bomCode.trim() : "N/A";
             this.partNumber = partNumber != null ? partNumber.trim() : "N/A";
             this.targetPcbQty = targetPcbQty != null ? targetPcbQty.trim() : "0";
             this.okQty = okQty != null ? okQty.trim() : "0";
-            this.ngQty = ngQty != null ? ngQty.trim() : "0";
-            this.availableProcesses = availableProcesses != null && !availableProcesses.isEmpty() ? availableProcesses : new ArrayList<>();
+            this.reworkQty = reworkQty != null ? reworkQty.trim() : "0";
+            this.rejectQty = rejectQty != null ? rejectQty.trim() : "0";
+            this.processInfos = processInfos != null ? new ArrayList<>(processInfos) : new ArrayList<>();
+            this.availableProcesses = new ArrayList<>();
+            for (ProcessInfo info : this.processInfos) {
+                if (info != null && !info.getProcessName().isEmpty() && !containsIgnoreCase(this.availableProcesses, info.getProcessName())) {
+                    this.availableProcesses.add(info.getProcessName());
+                }
+            }
         }
 
         public String getReqNo() { return reqNo; }
@@ -51,8 +80,20 @@ public class mi_production_getapi {
         public String getPartNumber() { return partNumber; }
         public String getTargetPcbQty() { return targetPcbQty; }
         public String getOkQty() { return okQty; }
-        public String getNgQty() { return ngQty; }
+        public String getReworkQty() { return reworkQty; }
+        public String getRejectQty() { return rejectQty; }
+        public List<ProcessInfo> getProcessInfos() { return processInfos; }
         public List<String> getAvailableProcesses() { return availableProcesses; }
+
+        public String getStageForProcess(String processName) {
+            String clean = sanitizeInput(processName);
+            for (ProcessInfo info : processInfos) {
+                if (info != null && info.getProcessName().equalsIgnoreCase(clean)) {
+                    return info.getStage();
+                }
+            }
+            return "";
+        }
     }
 
     public interface ProductionDataCallback {
@@ -95,29 +136,31 @@ public class mi_production_getapi {
                     String partNumber = resultSet.getString("part_number");
                     String targetPcbQty = resultSet.getString("target_pcb_qty");
 
-                    // 2. Query dynamic processes for part_number from ve_parts & ve_part_processes ordered by sequence
-                    List<String> dynamicProcesses = new ArrayList<>();
+                    // 2. Query dynamic processes (process_name + stage) for part_number from ve_parts & ve_part_processes ordered by sequence
+                    List<ProcessInfo> processInfos = new ArrayList<>();
                     String cleanPartNo = partNumber != null ? sanitizeInput(partNumber) : "";
 
                     if (!cleanPartNo.isEmpty() && !cleanPartNo.equalsIgnoreCase("N/A")) {
-                        dynamicProcesses = fetchProcessesForPart(connection, cleanPartNo);
+                        processInfos = fetchProcessesForPart(connection, cleanPartNo);
                     }
 
-                    // 3. Resolve active process and query OK / NG counts
+                    // 3. Resolve active process and query OK / Rework / Reject counts
                     String activeProcess = cleanProcess;
-                    if (!dynamicProcesses.isEmpty() && (activeProcess.isEmpty() || !containsIgnoreCase(dynamicProcesses, activeProcess))) {
-                        activeProcess = dynamicProcesses.get(0);
+                    if (!processInfos.isEmpty() && (activeProcess.isEmpty() || !containsProcessIgnoreCase(processInfos, activeProcess))) {
+                        activeProcess = processInfos.get(0).getProcessName();
                     }
 
                     int okCount = 0;
-                    int ngCount = 0;
+                    int reworkCount = 0;
+                    int rejectCount = 0;
 
                     if (!activeProcess.isEmpty()) {
                         String countSql = "SELECT " +
                                 "SUM(CASE WHEN LOWER(RTRIM(LTRIM(i.[status]))) = 'ok' THEN 1 ELSE 0 END) AS ok_cnt, " +
-                                "SUM(CASE WHEN LOWER(RTRIM(LTRIM(i.[status]))) = 'ng' THEN 1 ELSE 0 END) AS ng_cnt " +
-                                "FROM [iEMS].[dbo].[ve_mi_production_items] i " +
-                                "INNER JOIN [iEMS].[dbo].[ve_mi_production] h ON i.[production_id] = h.[id] " +
+                                "SUM(CASE WHEN LOWER(RTRIM(LTRIM(i.[status]))) = 'rework' THEN 1 ELSE 0 END) AS rework_cnt, " +
+                                "SUM(CASE WHEN LOWER(RTRIM(LTRIM(i.[status]))) IN ('ng', 'reject') THEN 1 ELSE 0 END) AS reject_cnt " +
+                                "FROM [iEMS].[dbo].[ve_production_items] i " +
+                                "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
                                 "WHERE LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
                                 "  AND LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?)))";
 
@@ -127,11 +170,12 @@ public class mi_production_getapi {
                             try (ResultSet rsCount = countStmt.executeQuery()) {
                                 if (rsCount.next()) {
                                     okCount = rsCount.getInt("ok_cnt");
-                                    ngCount = rsCount.getInt("ng_cnt");
+                                    reworkCount = rsCount.getInt("rework_cnt");
+                                    rejectCount = rsCount.getInt("reject_cnt");
                                 }
                             }
                         } catch (Exception e) {
-                            Log.w(TAG, "Could not fetch MI OK/NG counts: " + e.getMessage());
+                            Log.w(TAG, "Could not fetch OK/Rework/Reject counts: " + e.getMessage());
                         }
                     }
 
@@ -142,8 +186,9 @@ public class mi_production_getapi {
                             partNumber != null ? partNumber : "N/A",
                             targetPcbQty != null ? targetPcbQty : "0",
                             String.valueOf(okCount),
-                            String.valueOf(ngCount),
-                            dynamicProcesses
+                            String.valueOf(reworkCount),
+                            String.valueOf(rejectCount),
+                            processInfos
                     );
 
                     mainHandler.post(() -> callback.onSuccess(data));
@@ -177,20 +222,38 @@ public class mi_production_getapi {
         return false;
     }
 
-    private static void addUniqueIgnoreCase(List<String> list, String value) {
-        String clean = sanitizeInput(value);
-        if (!clean.isEmpty() && !containsIgnoreCase(list, clean)) {
-            list.add(clean);
+    private static boolean containsProcessIgnoreCase(List<ProcessInfo> items, String target) {
+        if (items == null || target == null) return false;
+        String cleanTarget = sanitizeInput(target);
+        for (ProcessInfo item : items) {
+            if (item != null && item.getProcessName().equalsIgnoreCase(cleanTarget)) {
+                return true;
+            }
         }
+        return false;
     }
 
-    private static List<String> fetchProcessesForPart(Connection connection, String cleanPartNo) {
-        List<String> processes = new ArrayList<>();
+    private static void addUniqueProcess(List<ProcessInfo> list, String processName, String stage) {
+        String cleanProc = sanitizeInput(processName);
+        String cleanStage = sanitizeInput(stage);
+        if (cleanProc.isEmpty()) return;
+        for (ProcessInfo existing : list) {
+            if (existing.getProcessName().equalsIgnoreCase(cleanProc)
+                    && existing.getStage().equalsIgnoreCase(cleanStage)) {
+                return;
+            }
+        }
+        list.add(new ProcessInfo(cleanProc, cleanStage));
+    }
+
+    private static List<ProcessInfo> fetchProcessesForPart(Connection connection, String cleanPartNo) {
+        List<ProcessInfo> processes = new ArrayList<>();
         Map<String, List<String>> schemaCols = loadSchemaColumns(connection);
 
         List<String> ppCols = schemaCols.get("ve_part_processes");
         List<String> pCols = schemaCols.get("ve_parts");
         List<String> procTableCols = schemaCols.get("ve_processes");
+        List<String> stageTableCols = schemaCols.get("ve_stages");
 
         if (ppCols != null && !ppCols.isEmpty()) {
             String ppOrderCol = findColumn(ppCols,
@@ -203,18 +266,40 @@ public class mi_production_getapi {
                         + (ppIdCol != null && !ppIdCol.equalsIgnoreCase(ppOrderCol) ? ", pp.[" + ppIdCol + "] ASC" : "");
             }
 
-            String ppLabelCol = findColumn(ppCols, "process_name", "process", "stage_name", "stage", "name");
+            String ppLabelCol = findColumn(ppCols, "process_name", "process", "name");
             String ppProcessIdCol = findColumn(ppCols, "process_id");
             String procIdCol = procTableCols != null ? findColumn(procTableCols, "id", "process_id") : null;
-            String procLabelCol = procTableCols != null ? findColumn(procTableCols, "process_name", "process", "stage_name", "stage", "name") : null;
+            String procLabelCol = procTableCols != null ? findColumn(procTableCols, "process_name", "process", "name") : null;
 
             String selectExpr = null;
-            String procJoin = "";
+            StringBuilder extraJoins = new StringBuilder();
             if (ppLabelCol != null) {
                 selectExpr = "pp.[" + ppLabelCol + "]";
             } else if (ppProcessIdCol != null && procIdCol != null && procLabelCol != null) {
                 selectExpr = "pr.[" + procLabelCol + "]";
-                procJoin = " INNER JOIN [iEMS].[dbo].[ve_processes] pr ON pp.[" + ppProcessIdCol + "] = pr.[" + procIdCol + "]";
+                extraJoins.append(" INNER JOIN [iEMS].[dbo].[ve_processes] pr ON pp.[").append(ppProcessIdCol).append("] = pr.[").append(procIdCol).append("]");
+            }
+
+            String ppStageCol = findColumn(ppCols, "stage", "stage_name", "process_stage");
+            String ppStageIdCol = findColumn(ppCols, "stage_id");
+            String stageIdCol = stageTableCols != null ? findColumn(stageTableCols, "id", "stage_id") : null;
+            String stageLabelCol = stageTableCols != null ? findColumn(stageTableCols, "stage", "stage_name", "name") : null;
+
+            String stageExpr = "''";
+            if (ppStageCol != null) {
+                stageExpr = "pp.[" + ppStageCol + "]";
+            } else if (ppStageIdCol != null && stageIdCol != null && stageLabelCol != null) {
+                stageExpr = "st.[" + stageLabelCol + "]";
+                extraJoins.append(" LEFT JOIN [iEMS].[dbo].[ve_stages] st ON pp.[").append(ppStageIdCol).append("] = st.[").append(stageIdCol).append("]");
+            } else if (procTableCols != null && extraJoins.length() > 0) {
+                String procStageCol = findColumn(procTableCols, "stage", "stage_name");
+                if (procStageCol != null) {
+                    stageExpr = "pr.[" + procStageCol + "]";
+                }
+            }
+
+            if (selectExpr == null && !stageExpr.equals("''")) {
+                selectExpr = stageExpr;
             }
 
             if (selectExpr != null) {
@@ -224,10 +309,10 @@ public class mi_production_getapi {
 
                 // Try join with ve_parts on part_id -> ve_parts.id using part_number
                 if (ppPartFkCol != null && pPkCol != null && pPartNoCol != null) {
-                    String sql = "SELECT " + selectExpr + " AS proc_label " +
+                    String sql = "SELECT " + selectExpr + " AS proc_label, " + stageExpr + " AS stage_label " +
                             "FROM [iEMS].[dbo].[ve_part_processes] pp " +
-                            "INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[" + ppPartFkCol + "] = p.[" + pPkCol + "] " +
-                            procJoin + " " +
+                            "INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[" + ppPartFkCol + "] = p.[" + pPkCol + "]" +
+                            extraJoins + " " +
                             "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(p.[" + pPartNoCol + "], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?)))" +
                             orderClause;
                     executeProcessQuery(connection, sql, cleanPartNo, processes);
@@ -237,9 +322,9 @@ public class mi_production_getapi {
                 if (processes.isEmpty()) {
                     String ppPartNoCol = findColumn(ppCols, "part_number", "part_no", "part_code", "code", "item_code");
                     if (ppPartNoCol != null) {
-                        String sql = "SELECT " + selectExpr + " AS proc_label " +
-                                "FROM [iEMS].[dbo].[ve_part_processes] pp " +
-                                procJoin + " " +
+                        String sql = "SELECT " + selectExpr + " AS proc_label, " + stageExpr + " AS stage_label " +
+                                "FROM [iEMS].[dbo].[ve_part_processes] pp" +
+                                extraJoins + " " +
                                 "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(pp.[" + ppPartNoCol + "], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?)))" +
                                 orderClause;
                         executeProcessQuery(connection, sql, cleanPartNo, processes);
@@ -251,12 +336,13 @@ public class mi_production_getapi {
         // Fallback queries if INFORMATION_SCHEMA is restricted or yielded no match
         if (processes.isEmpty()) {
             String[] fallbackSqls = new String[]{
-                    "SELECT pp.[process_name] AS proc_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[sequence_order] ASC",
-                    "SELECT pp.[process_name] AS proc_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[sequence_no] ASC",
-                    "SELECT pp.[process_name] AS proc_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[id] ASC",
-                    "SELECT [process_name] AS proc_label FROM [iEMS].[dbo].[ve_part_processes] WHERE LOWER(RTRIM(LTRIM([part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY [sequence_order] ASC",
-                    "SELECT [process_name] AS proc_label FROM [iEMS].[dbo].[ve_part_processes] WHERE LOWER(RTRIM(LTRIM([part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY [sequence_no] ASC",
-                    "SELECT [process_name] AS proc_label FROM [iEMS].[dbo].[ve_part_processes] WHERE LOWER(RTRIM(LTRIM([part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY [id] ASC"
+                    "SELECT pp.[process_name] AS proc_label, pp.[stage] AS stage_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[sequence_order] ASC",
+                    "SELECT pp.[process_name] AS proc_label, pp.[stage] AS stage_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[sequence_no] ASC",
+                    "SELECT pp.[process_name] AS proc_label, pp.[stage] AS stage_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[id] ASC",
+                    "SELECT pp.[process_name] AS proc_label, '' AS stage_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[sequence_order] ASC",
+                    "SELECT pp.[process_name] AS proc_label, '' AS stage_label FROM [iEMS].[dbo].[ve_part_processes] pp INNER JOIN [iEMS].[dbo].[ve_parts] p ON pp.[part_id] = p.[id] WHERE LOWER(RTRIM(LTRIM(p.[part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY pp.[id] ASC",
+                    "SELECT [process_name] AS proc_label, [stage] AS stage_label FROM [iEMS].[dbo].[ve_part_processes] WHERE LOWER(RTRIM(LTRIM([part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY [sequence_order] ASC",
+                    "SELECT [process_name] AS proc_label, '' AS stage_label FROM [iEMS].[dbo].[ve_part_processes] WHERE LOWER(RTRIM(LTRIM([part_number]))) = LOWER(RTRIM(LTRIM(?))) ORDER BY [id] ASC"
             };
             for (String sql : fallbackSqls) {
                 if (!processes.isEmpty()) break;
@@ -264,7 +350,7 @@ public class mi_production_getapi {
             }
         }
 
-        Log.i(TAG, "Fetched " + processes.size() + " processes for part_number [" + cleanPartNo + "]: " + processes);
+        Log.i(TAG, "Fetched " + processes.size() + " processes for part_number [" + cleanPartNo + "]");
         return processes;
     }
 
@@ -272,7 +358,7 @@ public class mi_production_getapi {
         Map<String, List<String>> result = new HashMap<>();
         String schemaSql = "SELECT TABLE_NAME, COLUMN_NAME " +
                 "FROM [iEMS].[INFORMATION_SCHEMA].[COLUMNS] " +
-                "WHERE LOWER(TABLE_NAME) IN ('ve_parts', 've_part_processes', 've_processes')";
+                "WHERE LOWER(TABLE_NAME) IN ('ve_parts', 've_part_processes', 've_processes', 've_stages')";
         try (PreparedStatement stmt = connection.prepareStatement(schemaSql);
              ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {
@@ -306,12 +392,12 @@ public class mi_production_getapi {
         return null;
     }
 
-    private static void executeProcessQuery(Connection connection, String sql, String partNumber, List<String> outProcesses) {
+    private static void executeProcessQuery(Connection connection, String sql, String partNumber, List<ProcessInfo> outProcesses) {
         try (PreparedStatement stmt = connection.prepareStatement(sql)) {
             stmt.setString(1, partNumber);
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
-                    addUniqueIgnoreCase(outProcesses, rs.getString("proc_label"));
+                    addUniqueProcess(outProcesses, rs.getString("proc_label"), rs.getString("stage_label"));
                 }
             }
         } catch (Exception e) {
