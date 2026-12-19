@@ -162,7 +162,7 @@ public class mi_production_getapi {
                                 "FROM [iEMS].[dbo].[ve_production_items] i " +
                                 "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
                                 "WHERE LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
-                                "  AND LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?)))";
+                                "  AND LOWER(RTRIM(LTRIM(i.[process_name]))) = LOWER(RTRIM(LTRIM(?)))";
 
                         try (PreparedStatement countStmt = connection.prepareStatement(countSql)) {
                             countStmt.setString(1, cleanReqNo);

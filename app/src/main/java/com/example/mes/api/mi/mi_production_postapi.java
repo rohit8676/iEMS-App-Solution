@@ -148,7 +148,7 @@ public class mi_production_postapi {
                             "FROM [iEMS].[dbo].[ve_production_items] i " +
                             "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
                             "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
-                            "  AND (LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(h.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', ''))) " +
+                            "  AND (LOWER(RTRIM(LTRIM(i.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(i.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', ''))) " +
                             "  AND (LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(RTRIM(LTRIM(h.[req_no]))) LIKE '%' + LOWER(RTRIM(LTRIM(?))) + '%' OR LOWER(RTRIM(LTRIM(?))) LIKE '%' + LOWER(RTRIM(LTRIM(h.[req_no]))) + '%') " +
                             "ORDER BY i.[id] DESC";
 
@@ -174,7 +174,7 @@ public class mi_production_postapi {
                                 "FROM [iEMS].[dbo].[ve_production_items] i " +
                                 "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
                                 "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
-                                "  AND (LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(h.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', ''))) " +
+                                "  AND (LOWER(RTRIM(LTRIM(i.[process_name]))) = LOWER(RTRIM(LTRIM(?))) OR LOWER(REPLACE(REPLACE(i.[process_name], '-', ''), '_', '')) = LOWER(REPLACE(REPLACE(?, '-', ''), '_', ''))) " +
                                 "ORDER BY i.[id] DESC";
 
                         try (PreparedStatement stmtFB = connection.prepareStatement(fallbackSql)) {
@@ -330,16 +330,15 @@ public class mi_production_postapi {
 
                 connection.setAutoCommit(false);
 
-                // 1. Check if header already exists in ve_production for the same req_no and process_name
+                // 1. Check if header already exists in ve_production for req_no
                 String checkHeaderSql = "SELECT TOP 1 [id] " +
                         "FROM [iEMS].[dbo].[ve_production] " +
                         "WHERE LOWER(RTRIM(LTRIM([req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
-                        "  AND LOWER(RTRIM(LTRIM([process_name]))) = LOWER(RTRIM(LTRIM(?)))";
+                        "ORDER BY [id] ASC";
 
                 int productionId = -1;
                 try (PreparedStatement stmtHeaderCheck = connection.prepareStatement(checkHeaderSql)) {
                     stmtHeaderCheck.setString(1, cleanReqNo);
-                    stmtHeaderCheck.setString(2, currentProcess);
                     try (ResultSet rsHeader = stmtHeaderCheck.executeQuery()) {
                         if (rsHeader.next()) {
                             productionId = rsHeader.getInt("id");
@@ -350,9 +349,9 @@ public class mi_production_postapi {
                 // 2. If header does not exist, insert new header into ve_production
                 if (productionId == -1) {
                     String insertHeaderSql = "INSERT INTO [iEMS].[dbo].[ve_production] " +
-                            "([req_no], [req_date], [bom_code], [part_number], [target_pcb_qty], [process_name], [stage], [created_at]) " +
+                            "([req_no], [req_date], [bom_code], [part_number], [target_pcb_qty], [created_at]) " +
                             "OUTPUT INSERTED.id " +
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, GETDATE())";
+                            "VALUES (?, ?, ?, ?, ?, GETDATE())";
 
                     try (PreparedStatement headerStmt = connection.prepareStatement(insertHeaderSql)) {
                         headerStmt.setString(1, cleanReqNo);
@@ -360,30 +359,9 @@ public class mi_production_postapi {
                         headerStmt.setString(3, cleanBomCode);
                         headerStmt.setString(4, cleanPartNo);
                         headerStmt.setString(5, cleanTargetQty);
-                        headerStmt.setString(6, currentProcess);
-                        headerStmt.setString(7, cleanStage);
                         try (ResultSet rs = headerStmt.executeQuery()) {
                             if (rs.next()) {
                                 productionId = rs.getInt(1);
-                            }
-                        }
-                    } catch (SQLException e) {
-                        Log.w(TAG, "Insert with [stage] failed, retrying without [stage]: " + e.getMessage());
-                        String fallbackInsertHeaderSql = "INSERT INTO [iEMS].[dbo].[ve_production] " +
-                                "([req_no], [req_date], [bom_code], [part_number], [target_pcb_qty], [process_name], [created_at]) " +
-                                "OUTPUT INSERTED.id " +
-                                "VALUES (?, ?, ?, ?, ?, ?, GETDATE())";
-                        try (PreparedStatement headerStmt = connection.prepareStatement(fallbackInsertHeaderSql)) {
-                            headerStmt.setString(1, cleanReqNo);
-                            headerStmt.setString(2, cleanReqDate);
-                            headerStmt.setString(3, cleanBomCode);
-                            headerStmt.setString(4, cleanPartNo);
-                            headerStmt.setString(5, cleanTargetQty);
-                            headerStmt.setString(6, currentProcess);
-                            try (ResultSet rs = headerStmt.executeQuery()) {
-                                if (rs.next()) {
-                                    productionId = rs.getInt(1);
-                                }
                             }
                         }
                     }
@@ -395,18 +373,21 @@ public class mi_production_postapi {
                     return;
                 }
 
-                // 3. Check existing serial number status in ve_production_items for this production_id
-                String checkSerialSql = "SELECT TOP 1 [id], [status] " +
-                        "FROM [iEMS].[dbo].[ve_production_items] " +
-                        "WHERE [production_id] = ? " +
-                        "  AND LOWER(RTRIM(LTRIM(REPLACE(REPLACE([serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
-                        "ORDER BY [id] DESC";
+                // 3. Check existing serial number status in ve_production_items for req_no & process_name
+                String checkSerialSql = "SELECT TOP 1 i.[id], i.[status] " +
+                        "FROM [iEMS].[dbo].[ve_production_items] i " +
+                        "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
+                        "WHERE LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "  AND LOWER(RTRIM(LTRIM(i.[process_name]))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "  AND LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
+                        "ORDER BY i.[id] DESC";
 
                 int existingItemId = -1;
                 String existingItemStatus = "";
                 try (PreparedStatement stmtSerial = connection.prepareStatement(checkSerialSql)) {
-                    stmtSerial.setInt(1, productionId);
-                    stmtSerial.setString(2, cleanSerial);
+                    stmtSerial.setString(1, cleanReqNo);
+                    stmtSerial.setString(2, currentProcess);
+                    stmtSerial.setString(3, cleanSerial);
                     try (ResultSet rsSerial = stmtSerial.executeQuery()) {
                         if (rsSerial.next()) {
                             existingItemId = rsSerial.getInt("id");
@@ -429,9 +410,9 @@ public class mi_production_postapi {
 
                 // 4. Update existing 'Rework' item or insert new item into ve_production_items
                 if (existingItemId != -1) {
-                    updateProductionItem(connection, existingItemId, cleanStatus, cleanRemark, cleanCreatedBy);
+                    updateProductionItem(connection, existingItemId, cleanPartNo, cleanSerial, cleanStatus, cleanRemark, currentProcess, cleanStage, cleanCreatedBy);
                 } else {
-                    insertProductionItem(connection, productionId, cleanSerial, cleanStatus, cleanRemark, cleanCreatedBy);
+                    insertProductionItem(connection, productionId, cleanPartNo, cleanSerial, cleanStatus, cleanRemark, currentProcess, cleanStage, cleanCreatedBy);
                 }
 
                 connection.commit();
@@ -449,33 +430,34 @@ public class mi_production_postapi {
 
     private static void ensureTablesExist(Connection connection) throws SQLException {
         String createHeaderTableSql =
-                "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ve_production]') AND type in (N'U')) " +
+                "IF OBJECT_ID(N'[iEMS].[dbo].[ve_production]', N'U') IS NULL " +
                 "BEGIN " +
-                "CREATE TABLE [dbo].[ve_production] ( " +
+                "CREATE TABLE [iEMS].[dbo].[ve_production] ( " +
                 "    [id] INT IDENTITY(1,1) PRIMARY KEY, " +
                 "    [req_no] NVARCHAR(100) NULL, " +
                 "    [req_date] NVARCHAR(100) NULL, " +
                 "    [bom_code] NVARCHAR(100) NULL, " +
                 "    [part_number] NVARCHAR(100) NULL, " +
                 "    [target_pcb_qty] NVARCHAR(100) NULL, " +
-                "    [process_name] NVARCHAR(100) NULL, " +
-                "    [stage] NVARCHAR(100) NULL, " +
                 "    [created_at] DATETIME DEFAULT GETDATE() " +
                 "); " +
                 "END";
 
         String createItemTableSql =
-                "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ve_production_items]') AND type in (N'U')) " +
+                "IF OBJECT_ID(N'[iEMS].[dbo].[ve_production_items]', N'U') IS NULL " +
                 "BEGIN " +
-                "CREATE TABLE [dbo].[ve_production_items] ( " +
+                "CREATE TABLE [iEMS].[dbo].[ve_production_items] ( " +
                 "    [id] INT IDENTITY(1,1) PRIMARY KEY, " +
                 "    [production_id] INT NULL, " +
+                "    [part_number] NVARCHAR(100) NULL, " +
                 "    [serial_number] NVARCHAR(100) NULL, " +
                 "    [status] NVARCHAR(50) NULL, " +
                 "    [remark] NVARCHAR(500) NULL, " +
+                "    [process_name] NVARCHAR(100) NULL, " +
+                "    [stage] NVARCHAR(100) NULL, " +
                 "    [created_by] NVARCHAR(100) NULL, " +
                 "    [created_at] DATETIME DEFAULT GETDATE(), " +
-                "    FOREIGN KEY ([production_id]) REFERENCES [dbo].[ve_production]([id]) ON DELETE CASCADE " +
+                "    FOREIGN KEY ([production_id]) REFERENCES [iEMS].[dbo].[ve_production]([id]) ON DELETE CASCADE " +
                 "); " +
                 "END";
 
@@ -484,63 +466,168 @@ public class mi_production_postapi {
             stmt.executeUpdate(createItemTableSql);
         }
 
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production] ADD [req_date] NVARCHAR(100) NULL");
+        String[] ddlMigrations = new String[]{
+                "IF COL_LENGTH('iEMS.dbo.ve_production', 'req_date') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production] ADD [req_date] NVARCHAR(100) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production', 'bom_code') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production] ADD [bom_code] NVARCHAR(100) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production', 'target_pcb_qty') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production] ADD [target_pcb_qty] NVARCHAR(100) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production', 'created_by') IS NOT NULL ALTER TABLE [iEMS].[dbo].[ve_production] DROP COLUMN [created_by]",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'part_number') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] ADD [part_number] NVARCHAR(100) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'process_name') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] ADD [process_name] NVARCHAR(100) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'stage') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] ADD [stage] NVARCHAR(100) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'status') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] ADD [status] NVARCHAR(50) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'remark') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] ADD [remark] NVARCHAR(500) NULL",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'record_by') IS NOT NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] DROP COLUMN [record_by]",
+                "IF COL_LENGTH('iEMS.dbo.ve_production_items', 'created_by') IS NULL ALTER TABLE [iEMS].[dbo].[ve_production_items] ADD [created_by] NVARCHAR(100) NULL"
+        };
+
+        for (String ddl : ddlMigrations) {
+            try (Statement altStmt = connection.createStatement()) {
+                altStmt.executeUpdate(ddl);
+            } catch (SQLException e) {
+                Log.w(TAG, "DDL migration skipped/failed (" + ddl + "): " + e.getMessage());
+            }
+        }
+
+        // Backfill part_number, process_name, and stage onto existing items before dropping header columns
+        try (Statement migStmt = connection.createStatement()) {
+            migStmt.executeUpdate(
+                    "UPDATE i SET i.[part_number] = COALESCE(NULLIF(i.[part_number], ''), h.[part_number]) " +
+                    "FROM [iEMS].[dbo].[ve_production_items] i " +
+                    "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
+                    "WHERE i.[part_number] IS NULL OR i.[part_number] = ''"
+            );
+        } catch (SQLException ignored) {}
+        try (Statement migStmt = connection.createStatement()) {
+            migStmt.executeUpdate(
+                    "IF COL_LENGTH('iEMS.dbo.ve_production', 'process_name') IS NOT NULL " +
+                    "UPDATE i SET i.[process_name] = COALESCE(NULLIF(i.[process_name], ''), h.[process_name]) " +
+                    "FROM [iEMS].[dbo].[ve_production_items] i " +
+                    "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
+                    "WHERE i.[process_name] IS NULL OR i.[process_name] = ''"
+            );
+        } catch (SQLException ignored) {}
+        try (Statement migStmt = connection.createStatement()) {
+            migStmt.executeUpdate(
+                    "IF COL_LENGTH('iEMS.dbo.ve_production', 'stage') IS NOT NULL " +
+                    "UPDATE i SET i.[stage] = COALESCE(NULLIF(i.[stage], ''), h.[stage]) " +
+                    "FROM [iEMS].[dbo].[ve_production_items] i " +
+                    "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
+                    "WHERE i.[stage] IS NULL OR i.[stage] = ''"
+            );
         } catch (SQLException ignored) {}
         try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production] ADD [bom_code] NVARCHAR(100) NULL");
-        } catch (SQLException ignored) {}
+            altStmt.executeUpdate("IF COL_LENGTH('iEMS.dbo.ve_production', 'process_name') IS NOT NULL ALTER TABLE [iEMS].[dbo].[ve_production] DROP COLUMN [process_name]");
+        } catch (SQLException e) {
+            Log.w(TAG, "Drop ve_production.process_name failed: " + e.getMessage());
+        }
         try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production] ADD [target_pcb_qty] NVARCHAR(100) NULL");
-        } catch (SQLException ignored) {}
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production] ADD [stage] NVARCHAR(100) NULL");
-        } catch (SQLException ignored) {}
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production] DROP COLUMN [created_by]");
-        } catch (SQLException ignored) {}
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production_items] ADD [status] NVARCHAR(50) NULL");
-        } catch (SQLException ignored) {}
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production_items] ADD [remark] NVARCHAR(500) NULL");
-        } catch (SQLException ignored) {}
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production_items] DROP COLUMN [record_by]");
-        } catch (SQLException ignored) {}
-        try (Statement altStmt = connection.createStatement()) {
-            altStmt.executeUpdate("ALTER TABLE [dbo].[ve_production_items] ADD [created_by] NVARCHAR(100) NULL");
-        } catch (SQLException ignored) {}
+            altStmt.executeUpdate("IF COL_LENGTH('iEMS.dbo.ve_production', 'stage') IS NOT NULL ALTER TABLE [iEMS].[dbo].[ve_production] DROP COLUMN [stage]");
+        } catch (SQLException e) {
+            Log.w(TAG, "Drop ve_production.stage failed: " + e.getMessage());
+        }
+
+        // Ensure exact column sequence: [id, production_id, part_number, serial_number, status, remark, process_name, stage, created_by, created_at]
+        String reorderSql =
+                "IF OBJECT_ID(N'[iEMS].[dbo].[ve_production_items]', N'U') IS NOT NULL " +
+                "AND ( " +
+                "    ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'part_number', 'ColumnId'), -1) <> 3 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'serial_number', 'ColumnId'), -1) <> 4 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'status', 'ColumnId'), -1) <> 5 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'remark', 'ColumnId'), -1) <> 6 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'process_name', 'ColumnId'), -1) <> 7 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'stage', 'ColumnId'), -1) <> 8 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'created_by', 'ColumnId'), -1) <> 9 " +
+                " OR ISNULL(COLUMNPROPERTY(OBJECT_ID('iEMS.dbo.ve_production_items'), 'created_at', 'ColumnId'), -1) <> 10 " +
+                ") " +
+                "BEGIN " +
+                "    BEGIN TRY " +
+                "        BEGIN TRAN; " +
+                "        IF OBJECT_ID(N'[iEMS].[dbo].[ve_production_items_tmp]', N'U') IS NOT NULL " +
+                "            DROP TABLE [iEMS].[dbo].[ve_production_items_tmp]; " +
+                "        CREATE TABLE [iEMS].[dbo].[ve_production_items_tmp] ( " +
+                "            [id] INT IDENTITY(1,1) PRIMARY KEY, " +
+                "            [production_id] INT NULL, " +
+                "            [part_number] NVARCHAR(100) NULL, " +
+                "            [serial_number] NVARCHAR(100) NULL, " +
+                "            [status] NVARCHAR(50) NULL, " +
+                "            [remark] NVARCHAR(500) NULL, " +
+                "            [process_name] NVARCHAR(100) NULL, " +
+                "            [stage] NVARCHAR(100) NULL, " +
+                "            [created_by] NVARCHAR(100) NULL, " +
+                "            [created_at] DATETIME DEFAULT GETDATE(), " +
+                "            FOREIGN KEY ([production_id]) REFERENCES [iEMS].[dbo].[ve_production]([id]) ON DELETE CASCADE " +
+                "        ); " +
+                "        SET IDENTITY_INSERT [iEMS].[dbo].[ve_production_items_tmp] ON; " +
+                "        INSERT INTO [iEMS].[dbo].[ve_production_items_tmp] " +
+                "            ([id], [production_id], [part_number], [serial_number], [status], [remark], [process_name], [stage], [created_by], [created_at]) " +
+                "        SELECT " +
+                "            i.[id], " +
+                "            i.[production_id], " +
+                "            COALESCE(NULLIF(i.[part_number], ''), h.[part_number]), " +
+                "            i.[serial_number], " +
+                "            i.[status], " +
+                "            i.[remark], " +
+                "            i.[process_name], " +
+                "            i.[stage], " +
+                "            i.[created_by], " +
+                "            ISNULL(i.[created_at], GETDATE()) " +
+                "        FROM [iEMS].[dbo].[ve_production_items] i " +
+                "        LEFT JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id]; " +
+                "        SET IDENTITY_INSERT [iEMS].[dbo].[ve_production_items_tmp] OFF; " +
+                "        DROP TABLE [iEMS].[dbo].[ve_production_items]; " +
+                "        EXEC sp_rename 'dbo.ve_production_items_tmp', 've_production_items'; " +
+                "        COMMIT TRAN; " +
+                "    END TRY " +
+                "    BEGIN CATCH " +
+                "        IF @@TRANCOUNT > 0 ROLLBACK TRAN; " +
+                "        THROW; " +
+                "    END CATCH " +
+                "END";
+        try (Statement reorderStmt = connection.createStatement()) {
+            reorderStmt.executeUpdate(reorderSql);
+        } catch (SQLException e) {
+            Log.w(TAG, "Reorder ve_production_items skipped/failed: " + e.getMessage());
+        }
     }
 
     private static void updateProductionItem(
             Connection connection,
             int itemId,
+            String partNumber,
+            String serialNumber,
             String status,
             String remark,
+            String processName,
+            String stage,
             String itemCreatedBy
     ) throws SQLException {
         String sqlWithAll = "UPDATE [iEMS].[dbo].[ve_production_items] " +
-                "SET [status] = ?, [remark] = ?, [created_by] = ?, [created_at] = GETDATE() " +
+                "SET [part_number] = ?, [serial_number] = ?, [status] = ?, [remark] = ?, [process_name] = ?, [stage] = ?, [created_by] = ?, [created_at] = GETDATE() " +
                 "WHERE [id] = ?";
         try (PreparedStatement stmt = connection.prepareStatement(sqlWithAll)) {
-            stmt.setString(1, status);
-            stmt.setString(2, remark);
-            stmt.setString(3, itemCreatedBy);
-            stmt.setInt(4, itemId);
+            stmt.setString(1, partNumber);
+            stmt.setString(2, serialNumber);
+            stmt.setString(3, status);
+            stmt.setString(4, remark);
+            stmt.setString(5, processName);
+            stmt.setString(6, stage);
+            stmt.setString(7, itemCreatedBy);
+            stmt.setInt(8, itemId);
             stmt.executeUpdate();
             return;
         } catch (SQLException e) {
-            Log.w(TAG, "Update with [remark, created_by] failed: " + e.getMessage());
+            Log.w(TAG, "Update with all columns failed: " + e.getMessage());
         }
 
         String sqlWithCreatedBy = "UPDATE [iEMS].[dbo].[ve_production_items] " +
-                "SET [status] = ?, [created_by] = ?, [created_at] = GETDATE() " +
+                "SET [process_name] = ?, [stage] = ?, [status] = ?, [created_by] = ?, [created_at] = GETDATE() " +
                 "WHERE [id] = ?";
         try (PreparedStatement stmt = connection.prepareStatement(sqlWithCreatedBy)) {
-            stmt.setString(1, status);
-            stmt.setString(2, itemCreatedBy);
-            stmt.setInt(3, itemId);
+            stmt.setString(1, processName);
+            stmt.setString(2, stage);
+            stmt.setString(3, status);
+            stmt.setString(4, itemCreatedBy);
+            stmt.setInt(5, itemId);
             stmt.executeUpdate();
             return;
         } catch (SQLException e) {
@@ -548,11 +635,13 @@ public class mi_production_postapi {
         }
 
         String fallbackSql = "UPDATE [iEMS].[dbo].[ve_production_items] " +
-                "SET [status] = ?, [created_at] = GETDATE() " +
+                "SET [process_name] = ?, [stage] = ?, [status] = ?, [created_at] = GETDATE() " +
                 "WHERE [id] = ?";
         try (PreparedStatement stmt = connection.prepareStatement(fallbackSql)) {
-            stmt.setString(1, status);
-            stmt.setInt(2, itemId);
+            stmt.setString(1, processName);
+            stmt.setString(2, stage);
+            stmt.setString(3, status);
+            stmt.setInt(4, itemId);
             stmt.executeUpdate();
         }
     }
@@ -560,34 +649,42 @@ public class mi_production_postapi {
     private static void insertProductionItem(
             Connection connection,
             int productionId,
+            String partNumber,
             String serialNumber,
             String status,
             String remark,
+            String processName,
+            String stage,
             String itemCreatedBy
     ) throws SQLException {
         String sqlWithAll = "INSERT INTO [iEMS].[dbo].[ve_production_items] " +
-                "([production_id], [serial_number], [status], [remark], [created_by], [created_at]) " +
-                "VALUES (?, ?, ?, ?, ?, GETDATE())";
+                "([production_id], [part_number], [serial_number], [status], [remark], [process_name], [stage], [created_by], [created_at]) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, GETDATE())";
         try (PreparedStatement stmt = connection.prepareStatement(sqlWithAll)) {
             stmt.setInt(1, productionId);
-            stmt.setString(2, serialNumber);
-            stmt.setString(3, status);
-            stmt.setString(4, remark);
-            stmt.setString(5, itemCreatedBy);
+            stmt.setString(2, partNumber);
+            stmt.setString(3, serialNumber);
+            stmt.setString(4, status);
+            stmt.setString(5, remark);
+            stmt.setString(6, processName);
+            stmt.setString(7, stage);
+            stmt.setString(8, itemCreatedBy);
             stmt.executeUpdate();
             return;
         } catch (SQLException e) {
-            Log.w(TAG, "Insert with [remark, created_by] failed: " + e.getMessage());
+            Log.w(TAG, "Insert with all columns failed: " + e.getMessage());
         }
 
         String sqlWithCreatedBy = "INSERT INTO [iEMS].[dbo].[ve_production_items] " +
-                "([production_id], [serial_number], [status], [created_by], [created_at]) " +
-                "VALUES (?, ?, ?, ?, GETDATE())";
+                "([production_id], [process_name], [stage], [serial_number], [status], [created_by], [created_at]) " +
+                "VALUES (?, ?, ?, ?, ?, ?, GETDATE())";
         try (PreparedStatement stmt = connection.prepareStatement(sqlWithCreatedBy)) {
             stmt.setInt(1, productionId);
-            stmt.setString(2, serialNumber);
-            stmt.setString(3, status);
-            stmt.setString(4, itemCreatedBy);
+            stmt.setString(2, processName);
+            stmt.setString(3, stage);
+            stmt.setString(4, serialNumber);
+            stmt.setString(5, status);
+            stmt.setString(6, itemCreatedBy);
             stmt.executeUpdate();
             return;
         } catch (SQLException e) {
@@ -595,12 +692,14 @@ public class mi_production_postapi {
         }
 
         String fallbackSql = "INSERT INTO [iEMS].[dbo].[ve_production_items] " +
-                "([production_id], [serial_number], [status], [created_at]) " +
-                "VALUES (?, ?, ?, GETDATE())";
+                "([production_id], [process_name], [stage], [serial_number], [status], [created_at]) " +
+                "VALUES (?, ?, ?, ?, ?, GETDATE())";
         try (PreparedStatement stmt = connection.prepareStatement(fallbackSql)) {
             stmt.setInt(1, productionId);
-            stmt.setString(2, serialNumber);
-            stmt.setString(3, status);
+            stmt.setString(2, processName);
+            stmt.setString(3, stage);
+            stmt.setString(4, serialNumber);
+            stmt.setString(5, status);
             stmt.executeUpdate();
         }
     }
@@ -743,7 +842,7 @@ public class mi_production_postapi {
                 "INNER JOIN [iEMS].[dbo].[ve_production] h ON i.[production_id] = h.[id] " +
                 "WHERE LOWER(RTRIM(LTRIM(REPLACE(REPLACE(i.[serial_number], CHAR(13), ''), CHAR(10), '')))) = LOWER(RTRIM(LTRIM(?))) " +
                 "  AND LOWER(RTRIM(LTRIM(h.[req_no]))) = LOWER(RTRIM(LTRIM(?))) " +
-                "  AND LOWER(RTRIM(LTRIM(h.[process_name]))) = LOWER(RTRIM(LTRIM(?))) " +
+                "  AND LOWER(RTRIM(LTRIM(i.[process_name]))) = LOWER(RTRIM(LTRIM(?))) " +
                 "ORDER BY i.[id] DESC";
         try (PreparedStatement stmt = connection.prepareStatement(sql)) {
             stmt.setString(1, cleanSerial);
